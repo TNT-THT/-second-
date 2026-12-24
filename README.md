@@ -11,11 +11,18 @@
 本站通过 `.github/workflows/pages.yml` 用 GitHub Actions 自动部署：
 
 1. 将本站合并到仓库的 `main` 分支（根目录已有 `index.html`）。
-2. 合并推送到 `main` 会自动触发 `Deploy site to GitHub Pages` 工作流；
-   首次运行时 `actions/configure-pages`（`enablement: true`）会用工作流自身权限
-   自动启用 Pages（Actions 来源），随后上传并部署站点，无需再进设置页手动开关。
-   （若在设置页手动启用过，请保持来源为 **GitHub Actions**，不要改成 branch，否则两者会冲突。）
-3. 在 Actions 页查看该工作流运行记录，成功后访问：
+2. **首次启用（仅需一次，须由仓库维护者在浏览器中操作）**：打开
+   <https://github.com/TNT-THT/-second-/settings/pages>，在 “Build and deployment”
+   中把来源（Source）设为 **GitHub Actions** 并保存。
+   （说明：`actions/configure-pages` 的 `enablement: true` 本想在首次运行时自动创建
+   Pages 站点，但实测以集成令牌 / 工作流令牌通过 API 首次创建会被 GitHub 拒绝
+   ——`Resource not accessible by integration`，因此这一步无法由自动化完成；
+   启用之后，下面的自动部署即可正常工作。来源请保持为 GitHub Actions，不要改成
+   branch，否则两者会冲突。）
+3. 推送到 `main` 会自动触发 `Deploy site to GitHub Pages` 工作流：
+   `actions/configure-pages` 配置 Actions 来源，随后上传并部署站点。
+   也可在 Actions 页手动运行该工作流（workflow_dispatch）立即发布。
+4. 在 Actions 页查看该工作流运行记录，成功后访问：
    <https://tnt-tht.github.io/-second-/>
 
 之后每次推送到 `main` 都会自动重新发布。也可在 Actions 页手动运行该工作流（workflow_dispatch）。
