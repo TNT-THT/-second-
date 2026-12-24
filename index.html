@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>纯爱书架 · 选项要先做洛谷题才能选</title>
+<meta name="description" content="GitHub Pages 上的纯爱视觉小说站：站内原创短篇可直接游玩，站外导览官方免费原作。每个选项随机对应一道洛谷题，只有提供对应题目的洛谷通过链接，选项才变为可选。">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#top">💗 纯爱书架 · 洛谷选项站</a>
+    <nav aria-label="主导航">
+      <a href="#play">站内游玩</a>
+      <a href="#import">导入作品</a>
+      <a href="#catalog">站外原作导览</a>
+      <a href="#how">玩法与验证说明</a>
+      <a href="#deploy">GitHub Pages 部署</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap" id="top">
+
+  <div class="hero">
+    <div class="eyebrow">PURE LOVE × LUOGU GATE</div>
+    <h1>先做对一道洛谷题，<br>才能选下这个选项</h1>
+    <p class="lead">
+      这是一个托管在 GitHub Pages 上的纯爱视觉小说页：站内有可直接游玩的原创短篇，
+      页面下方导览官方发行的免费原作。最特别的规则是——<strong>每一个剧情选项出现时，
+      都会随机（密码学随机、不可自选）对应一道洛谷题目；只有粘贴该题的洛谷通过（Accepted）链接
+      并通过核验，这个选项才会从锁定变为可选。</strong>
+    </p>
+    <div class="steps">
+      <div class="step">
+        <span class="num">1</span>
+        <h3>读剧情，遇选项</h3>
+        <p>读到需要抉择的节点时，所有选项默认锁定，无法直接点选。</p>
+      </div>
+      <div class="step">
+        <span class="num">2</span>
+        <h3>选项随机绑题</h3>
+        <p>选项出现的一刻，系统从入门题库中随机抽题并锁定：每组题目不重复、不能换题、不能自选，重玩本篇才会重新抽。</p>
+      </div>
+      <div class="step">
+        <span class="num">3</span>
+        <h3>交通过链接，解锁选项</h3>
+        <p>去洛谷做完这道题，把显示 Accepted 的记录链接粘贴回来。题目与状态核验通过后，选项变为可选，点击进入对应剧情。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 站内游玩 ============ -->
+  <section class="block" id="play">
+    <h2 class="section-title">站内可玩 · 原创纯爱短篇</h2>
+    <p class="section-note">
+      以下短篇为本站原创，均为成年角色、双洁设定（男女主互为初恋）、纯爱全年龄、无任何颜色内容，
+      可直接在本页游玩，每个选项均受上方洛谷规则约束。想看长篇完整作品，请使用下方「站外原作导览」前往官方页游玩。
+    </p>
+    <div class="grid" id="story-grid"></div>
+  </section>
+
+  <!-- ============ 播放器 ============ -->
+  <section class="block hidden" id="player-section" aria-label="视觉小说播放器">
+    <div class="player-head">
+      <h3 id="player-story-title">游玩中</h3>
+      <span class="meta" id="player-node-title"></span>
+      <span class="affection">💗 好感度 <span id="affection-count">0</span></span>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="stage-bg stage-rain"></div>
+      <div class="stage-decor" id="stage-decor" aria-hidden="true">🌧️</div>
+      <div class="actors">
+        <div class="actor" id="actor-heroine"><div class="face">晚</div><div class="name">林晚</div></div>
+        <div class="actor" id="actor-hero"><div class="face">屿</div><div class="name">陈屿</div></div>
+      </div>
+      <div class="dialogue" id="dialogue-box" role="button" tabindex="0" aria-label="点击继续剧情">
+        <span class="speaker" id="speaker-label">旁白</span>
+        <p class="dialogue-text" id="dialogue-text"></p>
+        <div class="dialogue-hint" id="dialogue-hint">点击对话框继续 ▾</div>
+      </div>
+    </div>
+
+    <div class="player-controls">
+      <button type="button" class="btn btn-primary" id="btn-next">下一步 ▸</button>
+      <button type="button" class="btn btn-ghost" id="btn-back">‹ 上一步</button>
+      <button type="button" class="btn btn-ghost" id="btn-backlog">回顾剧情</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn btn-ghost" id="btn-restart">重玩本篇（重新抽题）</button>
+      <button type="button" class="btn btn-ghost" id="btn-exit">返回书架</button>
+    </div>
+
+    <div class="backlog-panel hidden" id="backlog-panel"></div>
+
+    <div class="choices-wrap hidden" id="choices-wrap">
+      <div id="choices-head"></div>
+      <div id="choices-list"></div>
+    </div>
+
+    <div id="ending-area"></div>
+  </section>
+
+  <!-- ============ 导入端口 ============ -->
+  <section class="block" id="import">
+    <h2 class="section-title">导入端口 · 把现成视觉小说脚本接上洛谷锁</h2>
+    <p class="section-note">
+      把使用通用格式写的视觉小说脚本导入本站，解析出的<strong>每一个选项都会自动套上同一套洛谷规则</strong>：
+      选项出现时随机抽题、默认锁定，粘贴对应题目的洛谷通过链接后才可选——和上方原创短篇完全一致。
+      文件只在你的浏览器里本地解析，不会上传到任何服务器；导入的作品保存在本机浏览器，可在书架卡片上导出备份或删除。
+    </p>
+
+    <div class="how-card dropzone" id="import-dropzone">
+      <p style="margin-top:0">
+        <label for="import-format"><strong>格式</strong></label>
+        <select id="import-format">
+          <option value="auto">自动识别</option>
+          <option value="twee">Twine Twee（.twee / .tw）</option>
+          <option value="renpy">Ren'Py（.rpy，子集）</option>
+          <option value="ink">Ink（.ink，子集）</option>
+          <option value="json">本站 JSON / 场景数组 JSON</option>
+          <option value="text">通用 TXT 脚本</option>
+        </select>
+      </p>
+      <p>
+        <label for="import-file"><strong>选择脚本文件</strong></label>
+        <input type="file" id="import-file" accept=".json,.twee,.tw,.rpy,.ink,.txt,.md">
+        <span class="meta" id="import-filename"></span>
+      </p>
+      <p class="meta">也可以把文件直接拖到这个区域；或把脚本文本粘贴到下面后点击「解析预览」：</p>
+      <textarea id="import-text" rows="10" spellcheck="false"
+        placeholder="在此粘贴脚本文本，例如 Twee 的 :: 段落、Ren'Py 的 label、Ink 的 === knot ===、通用 TXT（@label / 名字：对白 / 选择：- 选项 -> 目标），或本网站导出的 JSON。"></textarea>
+      <div class="card-actions">
+        <button type="button" class="btn btn-primary" id="btn-import-parse">解析预览</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.twee" data-sample-name="example.twee">载入 Twee 示例</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.rpy" data-sample-name="example.rpy">载入 Ren'Py 示例</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.ink" data-sample-name="example.ink">载入 Ink 示例</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.txt" data-sample-name="example.txt">载入 TXT 示例</button>
+        <a class="btn btn-ghost btn-small" href="./samples/example.twee" download>下载 Twee 示例</a>
+      </div>
+      <p class="msg" id="import-msg" aria-live="polite"></p>
+
+      <div class="import-report hidden" id="import-report">
+        <h3 id="import-report-title" style="margin-top:0"></h3>
+        <p id="import-report-stats"></p>
+        <div id="import-report-warnings-wrap">
+          <p><strong>解析提示与限制：</strong></p>
+          <ul id="import-report-warnings"></ul>
+        </div>
+        <p>
+          <button type="button" class="btn btn-ghost" id="btn-import-add-shelf">加入书架</button>
+          <button type="button" class="btn btn-primary" id="btn-import-add-play">加入并立即游玩</button>
+        </p>
+      </div>
+    </div>
+
+    <div class="notice">
+      <strong>导入须知：</strong>
+      仅解析静态脚本，<strong>绝不执行</strong>源文件里的任何代码（Ren'Py 的 Python、Twine 宏、Ink 函数都会被剥离并提示），HTML 标签会被转成纯文本。
+      指向不存在标签的链接会生成占位结局并在报告中提示。Ren'Py 与 Ink 支持的是常用子集（见解析报告与 README），
+      复杂的脚本可能需要简单清理后再导入。请只导入你有权使用的脚本文本；本站不分发导入内容。
+    </div>
+  </section>
+
+  <!-- ============ 站外导览 ============ -->
+  <section class="block" id="catalog">
+    <h2 class="section-title">站外原作导览 · 官方免费作品</h2>
+    <p class="section-note">
+      这里收录的是现有的、官方公开发行的免费（或免费本体）纯爱向视觉小说，全部只提供官方商店页链接，
+      游玩请前往官方页下载正版。本站不转载这些作品的原文、立绘、CG 或音乐。
+    </p>
+    <div class="notice">
+      <strong>本站筛选标准（收录时核验）：</strong>官方发行页为免费 / 免费本体、恋爱视觉小说类别；
+      商店页未见官方的成人向内容描述。明确标注成人内容、18+ 建议、性内容或裸露的作品一律不收录。
+      各作是否属于「双洁」设定、确切分级与口碑信息，请以官方商店页与完整剧情为准；本站的站内原创短篇则明确保证双洁与全年龄。
+    </div>
+    <div class="grid" id="catalog-grid"></div>
+  </section>
+
+  <!-- ============ 玩法说明 ============ -->
+  <section class="block" id="how">
+    <h2 class="section-title">玩法与验证说明</h2>
+    <div class="how-card">
+      <h3>一、随机抽题规则（是随机的，不是按难度预绑）</h3>
+      <ul>
+        <li>当剧情进入一个选项节点时，系统立刻用浏览器密码学随机源
+          <code>crypto.getRandomValues</code>（拒绝采样，无取模偏差）对题库做 Fisher–Yates 洗牌，
+          再按选项数量依次分配，因此同一组选项题目互不重复、每道题被抽到的概率均等。</li>
+        <li>抽题结果在本组选项上锁定：不能自选题目、不能点「换一题」、后退再进同一节点也不会重抽；只有整篇重开时才会重新随机。</li>
+        <li>题库只收入门到普及-的题目（见 <code>js/problems.js</code>，含 P1001、B2001 等），每道题只登记题号、标题与官方链接，不转载题目原文。</li>
+      </ul>
+
+      <h3>二、什么样的链接能解锁</h3>
+      <ol>
+        <li>先点选项上的「去洛谷做这道题 ↗」，在洛谷完成该题并获得 <strong>Accepted（通过）</strong>。</li>
+        <li>把该条评测记录的链接粘贴回来，例如 <code>https://www.luogu.com.cn/record/123456789</code>。</li>
+        <li>也接受带筛选的记录列表链接，必须同时包含本题题号与通过筛选，例如
+          <code>https://www.luogu.com.cn/record/list?pid=P1046&amp;status=12</code>（<code>status=12</code> 即只看 Accepted）。</li>
+      </ol>
+      <p>域名必须是 <code>luogu.com.cn</code> / <code>luogu.org</code> 的 https 链接；
+        仿冒域名、普通题目链接、错误题号的列表链接、未带通过筛选的列表链接都会被拒绝。</p>
+
+      <h3>三、核验分两级（GitHub Pages 是静态托管，没有服务器）</h3>
+      <table class="tier-table">
+        <thead><tr><th>等级</th><th>何时出现</th><th>判定方式</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>🟢 已在线核验</td>
+            <td>本站成功读取到洛谷该条记录的数据</td>
+            <td>数据中的状态须为 Accepted（状态码 12）且题号与本选项随机题一致。不一致或未通过时<strong>硬拒绝</strong>，勾选确认也不能绕过。</td>
+          </tr>
+          <tr>
+            <td>🟡 格式核验 · 人工确认</td>
+            <td>洛谷页面因跨域策略或登录限制，浏览器读不到记录数据时</td>
+            <td>域名、路径、记录号格式与题号（列表链接）须全部正确，并勾选「我确认该链接真实且对应本题已通过」后才解锁。徽章会明确标示这一等级。</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>无论哪一级，本站都<strong>不会登录你的洛谷账号</strong>，记录链接只用于核验与在本机浏览器记住解锁状态；
+        在线核验读取时使用不携带登录凭证的请求。由此也请注意：本站无法验证链接是否属于你本人账号，请凭诚实原则游玩、不要冒用他人记录。</p>
+
+      <h3>四、数据保存在哪里</h3>
+      <ul>
+        <li>解锁记录、收集到的结局、进行中的篇章与导入的作品都只保存在你自己的浏览器（localStorage），关闭再打开仍可「继续游玩」；清除浏览器数据后会消失。</li>
+        <li>清除浏览器数据后，解锁与结局记录会消失，但不影响再次游玩。</li>
+      </ul>
+      <p>
+        <button type="button" class="btn btn-ghost btn-small" id="btn-clear-unlocks">清除本机的选项解锁记录</button>
+        <span class="meta" id="clear-unlocks-msg" role="status"></span>
+      </p>
+    </div>
+  </section>
+
+  <!-- ============ 部署说明 ============ -->
+  <section class="block" id="deploy">
+    <h2 class="section-title">用 GitHub Pages 发布本站（无需独立网址）</h2>
+    <div class="how-card">
+      <p>本站是纯静态文件（根目录 <code>index.html</code> + <code>styles.css</code> + <code>js/</code>），不需要构建、不需要服务器：</p>
+      <ol>
+        <li>将本站合并到仓库的 <code>main</code> 分支。</li>
+        <li>打开仓库 <strong>Settings → Pages</strong>。</li>
+        <li>在 <strong>Build and deployment → Source</strong> 选择 <strong>Deploy from a branch</strong>。</li>
+        <li>Branch 选择 <code>main</code>、文件夹选择 <code>/ (root)</code>，点 <strong>Save</strong>。</li>
+        <li>等待发布完成后，访问链接即本站。仓库名为 <code>TNT-THT/-second-</code>，站点地址通常为
+          <code>https://tnt-tht.github.io/-second-/</code>（也可在 Settings → Pages 页面点击 Visit site 确认）。</li>
+      </ol>
+      <p>之后每次修改并推送到 <code>main</code>，GitHub Pages 都会自动重新发布。详细说明见仓库根目录的 <code>README.md</code>。</p>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site">
+  <div class="footer-inner">
+    <p>💗 纯爱书架 · 洛谷选项站 — 静态托管于 GitHub Pages，无账号系统、无服务器。</p>
+    <p>站内短篇为本站原创；「站外原作导览」中的作品本体、名称与商标归各权利方所有，链接均为官方发行页。
+      洛谷题目与记录归洛谷（luogu.com.cn）所有，本站仅登记题号、标题与官方链接。</p>
+  </div>
+</footer>
+
+<script src="./js/luogu.js"></script>
+<script src="./js/problems.js"></script>
+<script src="./js/stories.js"></script>
+<script src="./js/importers.js"></script>
+<script src="./js/app.js"></script>
+</body>
+</html>
