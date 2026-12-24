@@ -241,8 +241,12 @@
       <p>本站是纯静态文件（根目录 <code>index.html</code> + <code>styles.css</code> + <code>js/</code>），不需要构建、不需要服务器：</p>
       <ol>
         <li>将本站合并到仓库的 <code>main</code> 分支。</li>
-        <li>推送到 <code>main</code> 会自动触发仓库里的 Actions 工作流
-          <code>Deploy site to GitHub Pages</code>；它首次运行会自动启用 Pages，并上传部署站点，无需进设置页手动开关。</li>
+        <li>首次启用（仅需一次，由仓库维护者在浏览器中操作）：打开仓库设置页的
+          Pages（<code>TNT-THT/-second-/settings/pages</code>），在“Build and deployment”
+          中把来源设为 <strong>GitHub Actions</strong> 并保存。（通过 API 以集成令牌首次创建
+          Pages 站点会被 GitHub 拒绝，因此这一步无法自动化；启用之后即可自动部署。）</li>
+        <li>之后推送到 <code>main</code> 会自动触发仓库里的 Actions 工作流
+          <code>Deploy site to GitHub Pages</code>，上传并部署站点；也可在 Actions 页手动运行该工作流立即发布。</li>
         <li>在 Actions 页确认该次运行成功后，站点地址为
           <code>https://tnt-tht.github.io/-second-/</code>（仓库名为 <code>TNT-THT/-second-</code>）。</li>
       </ol>
