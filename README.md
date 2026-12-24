@@ -6,17 +6,20 @@
 - **站外导览**：收录官方公开发行的免费纯爱视觉小说，只链接官方商店页游玩正版；不转载原文、图片或音乐。
 - **核心玩法**：每一个剧情选项在出现时，都会**随机对应一道洛谷题目**；只有粘贴该题的洛谷通过（Accepted）记录链接并通过核验，该选项才会从锁定变为可选。
 
-## 发布到 GitHub Pages（一次性设置）
+## 发布到 GitHub Pages
+
+本站通过 `.github/workflows/pages.yml` 用 GitHub Actions 自动部署：
 
 1. 将本站合并到仓库的 `main` 分支（根目录已有 `index.html`）。
-2. 打开仓库 **Settings → Pages**。
-3. **Build and deployment → Source** 选择 **Deploy from a branch**。
-4. Branch 选择 `main`，文件夹选择 `/ (root)`，点击 **Save**。
-5. 发布完成后访问站点。仓库 `TNT-THT/-second-` 的地址通常为：
+2. 合并推送到 `main` 会自动触发 `Deploy site to GitHub Pages` 工作流；
+   首次运行时 `actions/configure-pages`（`enablement: true`）会用工作流自身权限
+   自动启用 Pages（Actions 来源），随后上传并部署站点，无需再进设置页手动开关。
+   （若在设置页手动启用过，请保持来源为 **GitHub Actions**，不要改成 branch，否则两者会冲突。）
+3. 在 Actions 页查看该工作流运行记录，成功后访问：
    <https://tnt-tht.github.io/-second-/>
-   （也可以在 Settings → Pages 页面点 Visit site 确认实际 URL。）
 
-之后推送到 `main` 会自动重新发布。`.nojekyll` 文件保证静态文件原样托管、不被 Jekyll 处理。
+之后每次推送到 `main` 都会自动重新发布。也可在 Actions 页手动运行该工作流（workflow_dispatch）。
+`.nojekyll` 文件保证静态文件原样托管、不被 Jekyll 处理。
 
 ## 随机抽题与解锁规则
 

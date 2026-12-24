@@ -205,9 +205,17 @@
     lsSet(RUN_KEY, {
       view: {
         storyId: view.story.id, nodeId: view.nodeId, affection: view.affection,
-        historyNodeIds: view.historyNodeIds, pathChoices: view.pathChoices
+        // Cap persisted history/snapshots so looping stories cannot grow
+        // localStorage without bound; the in-memory session keeps full state.
+        historyNodeIds: view.historyNodeIds.slice(-1000),
+        pathChoices: view.pathChoices
       },
-      run: run
+      run: {
+        runNonce: run.runNonce,
+        nodeNonces: run.nodeNonces,
+        assignments: run.assignments,
+        snapshots: run.snapshots.slice(-500)
+      }
     });
   }
 
@@ -216,12 +224,14 @@
     try { window.sessionStorage.removeItem(RUN_KEY); } catch (e) { /* legacy */ }
   }
 
+  var memoryUnlocks = {};
   function unlockKey(nodeId, idx) {
     return (run ? run.runNonce : 'ended') + ':' + nodeId + ':' + idx;
   }
   function getUnlock(nodeId, idx) {
+    var key = unlockKey(nodeId, idx);
     var all = lsObject(UNLOCK_KEY);
-    var record = all[unlockKey(nodeId, idx)];
+    var record = all[key] || memoryUnlocks[key];
     if (!record || typeof record !== 'object' || !record.canonicalUrl) return null;
     // Defensive: never render a stored URL that is not a valid Luogu record link.
     var parsed = L.parseLuoguLink(record.canonicalUrl, record.pid || '');
@@ -230,13 +240,29 @@
     return record;
   }
   function putUnlock(nodeId, idx, record) {
+    var key = unlockKey(nodeId, idx);
+    // Always remember in memory first: if localStorage is unavailable or
+    // full, the unlock must not silently vanish on the next render.
+    memoryUnlocks[key] = record;
     var all = lsObject(UNLOCK_KEY);
-    all[unlockKey(nodeId, idx)] = record;
-    lsSet(UNLOCK_KEY, all);
+    // Prune stale entries so per-run unlock keys cannot grow forever.
+    var cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    var keys = Object.keys(all).filter(function (k) {
+      var t = Date.parse(all[k] && all[k].at || '');
+      return !isNaN(t) && t >= cutoff;
+    }).sort(function (a, b) {
+      return Date.parse(all[b].at || '') - Date.parse(all[a].at || '');
+    }).slice(0, 500);
+    var pruned = {};
+    keys.forEach(function (k) { pruned[k] = all[k]; });
+    pruned[key] = record;
+    lsSet(UNLOCK_KEY, pruned);
   }
   function removeUnlock(nodeId, idx) {
+    var key = unlockKey(nodeId, idx);
+    delete memoryUnlocks[key];
     var all = lsObject(UNLOCK_KEY);
-    delete all[unlockKey(nodeId, idx)];
+    delete all[key];
     lsSet(UNLOCK_KEY, all);
   }
 
@@ -297,6 +323,7 @@
   }
 
   function currentNode() {
+    if (!view || !view.story || !view.story.nodes) return undefined;
     return view.story.nodes[view.nodeId];
   }
 
@@ -331,17 +358,18 @@
   }
 
   function getAssignment(nodeId, count) {
+    var effectiveCount = Math.min(count, POOL.length);
     var existing = run.assignments[nodeId];
     var valid = existing && Array.isArray(existing.pids) &&
-      existing.pids.length === count &&
+      existing.pids.length === effectiveCount &&
       existing.pids.every(function (pid) { return !!poolByPid[pid]; }) &&
-      (new Set(existing.pids)).size === count &&
+      (new Set(existing.pids)).size === effectiveCount &&
       !isNaN(Date.parse(existing.assignedAt || ''));
     if (!valid) {
       // Missing, stale (pool changed), or corrupt: draw a fresh assignment
       // for this run/node. This only happens before the player has been
       // shown a usable assignment for the node.
-      var picked = L.assignProblems(POOL, count);
+      var picked = L.assignProblems(POOL, effectiveCount);
       if (!run.nodeNonces[nodeId]) run.nodeNonces[nodeId] = L.makeNonce();
       run.assignments[nodeId] = {
         pids: picked.map(function (p) { return p.pid; }),
@@ -396,7 +424,7 @@
     $('actor-hero').classList.toggle('dim', node.speaker === heroine.name);
 
     $('speaker-label').textContent = node.speaker || '旁白';
-    fullText = node.text || '';
+    fullText = node.text == null ? '' : String(node.text);
     startTypewriter();
 
     var isChoice = node.type === 'choice';
@@ -441,11 +469,12 @@
     }
     box.textContent = '';
     box.classList.add('caret');
+    var chars = Array.from(fullText);
     var i = 0;
     typeTimer = setInterval(function () {
       i += 1;
-      box.textContent = fullText.slice(0, i);
-      if (i >= fullText.length) {
+      box.textContent = chars.slice(0, i).join('');
+      if (i >= chars.length) {
         clearInterval(typeTimer); typeTimer = null;
         typing = false;
         box.classList.remove('caret');
@@ -510,7 +539,7 @@
       POOL.length + ' 道入门题中随机抽取（密码学随机源，不重复），在本篇重进此节点前不会更换，也不能自选或换题；重新开始本篇会重新抽取。未解锁的选项不可选。' + cryptoNote + '</p>';
 
     node.choices.forEach(function (choice, idx) {
-      var pid = assignment.pids[idx];
+      var pid = assignment.pids[idx] || POOL[idx % POOL.length].pid;
       var problem = poolByPid[pid] || {
         pid: pid, title: '题目数据缺失', level: '', url: 'https://www.luogu.com.cn/'
       };
@@ -593,7 +622,7 @@
   function doUnlock(nodeId, node, idx, parsed, tier) {
     var assignment = getAssignment(nodeId, node.choices.length);
     putUnlock(nodeId, idx, {
-      pid: assignment.pids[idx],
+      pid: assignment.pids[idx] || POOL[idx % POOL.length].pid,
       canonicalUrl: parsed.canonicalUrl,
       tier: tier,
       at: new Date().toISOString()
@@ -953,7 +982,11 @@
     });
     $('btn-clear-unlocks').addEventListener('click', function () {
       var all = lsObject(UNLOCK_KEY);
-      var n = Object.keys(all).length;
+      var seen = {};
+      Object.keys(all).forEach(function (k) { seen[k] = 1; });
+      Object.keys(memoryUnlocks).forEach(function (k) { seen[k] = 1; });
+      var n = Object.keys(seen).length;
+      memoryUnlocks = {};
       lsSet(UNLOCK_KEY, {});
       var msg = $('clear-unlocks-msg');
       msg.textContent = n
