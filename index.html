@@ -130,7 +130,7 @@
         <input type="file" id="import-file" accept=".json,.twee,.tw,.rpy,.ink,.txt,.md">
         <span class="meta" id="import-filename"></span>
       </p>
-      <p class="meta">也可以把文件直接拖到这个区域；或把脚本文本粘贴到下面后点击「解析预览」：</p>
+      <p><label class="meta" for="import-text">也可以把文件直接拖到这个区域；或把脚本文本粘贴到下面后点击「解析预览」：</label></p>
       <textarea id="import-text" rows="10" spellcheck="false"
         placeholder="在此粘贴脚本文本，例如 Twee 的 :: 段落、Ren'Py 的 label、Ink 的 === knot ===、通用 TXT（@label / 名字：对白 / 选择：- 选项 -> 目标），或本网站导出的 JSON。"></textarea>
       <div class="card-actions">
@@ -241,11 +241,10 @@
       <p>本站是纯静态文件（根目录 <code>index.html</code> + <code>styles.css</code> + <code>js/</code>），不需要构建、不需要服务器：</p>
       <ol>
         <li>将本站合并到仓库的 <code>main</code> 分支。</li>
-        <li>打开仓库 <strong>Settings → Pages</strong>。</li>
-        <li>在 <strong>Build and deployment → Source</strong> 选择 <strong>Deploy from a branch</strong>。</li>
-        <li>Branch 选择 <code>main</code>、文件夹选择 <code>/ (root)</code>，点 <strong>Save</strong>。</li>
-        <li>等待发布完成后，访问链接即本站。仓库名为 <code>TNT-THT/-second-</code>，站点地址通常为
-          <code>https://tnt-tht.github.io/-second-/</code>（也可在 Settings → Pages 页面点击 Visit site 确认）。</li>
+        <li>推送到 <code>main</code> 会自动触发仓库里的 Actions 工作流
+          <code>Deploy site to GitHub Pages</code>；它首次运行会自动启用 Pages，并上传部署站点，无需进设置页手动开关。</li>
+        <li>在 Actions 页确认该次运行成功后，站点地址为
+          <code>https://tnt-tht.github.io/-second-/</code>（仓库名为 <code>TNT-THT/-second-</code>）。</li>
       </ol>
       <p>之后每次修改并推送到 <code>main</code>，GitHub Pages 都会自动重新发布。详细说明见仓库根目录的 <code>README.md</code>。</p>
     </div>

@@ -47,7 +47,7 @@
     var path = url.pathname;
 
     // Single submission record: /record/123456789 (an optional leading R is tolerated)
-    var recordMatch = path.match(/^\/record\/?R?(\d{5,})\/?$/i);
+    var recordMatch = path.match(/^\/record\/?R?(\d{5,12})\/?$/i);
     if (recordMatch) {
       return {
         ok: true,

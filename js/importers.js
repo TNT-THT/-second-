@@ -214,6 +214,12 @@
     var nodes = {};
     oldIds.forEach(function (oldId) {
       var raw = rawNodes[oldId] || {};
+      if (typeof raw.text === 'string' && raw.text.length > 5000) {
+        warn(ctx, '部分节点的正文超过 5000 字，已截断（建议把长段落拆成多段）。');
+      }
+      if (Array.isArray(raw.choices) && raw.choices.length > 12) {
+        warn(ctx, '部分选项节点的选项超过 12 个，已截断多余选项（每组选项自动绑定的洛谷题目数有限）。');
+      }
       var node = {};
       node.speaker = sanitizeText(raw.speaker, 40) || '旁白';
       node.text = sanitizeText(raw.text, 5000);
@@ -577,7 +583,9 @@
 
     var graph = new Graph();
     function labelNodeId(name) { return 'label:' + name; }
-    var dialogueRe = /^(?:([A-Za-z_][\w.]*)\s+)?"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/;
+    // Say lines: optional speaker, optional expression/attribute tokens
+    // (e.g. `eileen happy "hi"`), then the quoted text.
+    var dialogueRe = /^(?:([A-Za-z_][\w.]*)[ \t]+(?:[A-Za-z_][\w.]*[ \t]+)*)?"((?:[^"\\]|\\.)*)"\s*(?:#.*)?$/;
     var strippedKinds = {};
     function noteStripped(kind) {
       if (!strippedKinds[kind]) {
@@ -1067,6 +1075,11 @@
               currentChoiceLine = sibling;
             }
           }
+          continue;
+        }
+
+        if (/^(INCLUDE|VAR|CONST|LIST|EXTERNAL|TEMP)\b/.test(trimmed)) {
+          warn(ctx, 'Ink 的 INCLUDE / VAR / CONST / LIST / EXTERNAL / TEMP 声明行已剥离（子集导入不执行变量与包含）。');
           continue;
         }
 

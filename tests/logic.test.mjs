@@ -329,3 +329,60 @@ test('import rejects empty and oversized input', () => {
   assert.throws(() => IMP.parseImport('json', '{invalid', 'x.json'), /JSON/);
   assert.throws(() => IMP.parseImport('auto', 'x'.repeat(IMP.MAX_CHARS + 1), 'x.txt'), /过大/);
 });
+
+test('round-2: absurdly long Luogu record ids are rejected', () => {
+  const r = L.parseLuoguLink('https://www.luogu.com.cn/record/' + '1'.repeat(20), 'P1001');
+  assert.equal(r.ok, false);
+});
+
+test('round-2: RenPy speaker with expression tokens still parses as dialogue', () => {
+  const rpy = [
+    'define lin = Character("林澈")',
+    'label start:',
+    '    lin happy "你好呀。"',
+    '    jump e',
+    'label e:',
+    '    lin "再见。"',
+    '    return'
+  ].join('\n');
+  const r = IMP.parseImport('auto', rpy, 'demo.rpy');
+  assertGraphSound(r.story);
+  const texts = Object.values(r.story.nodes).map((n) => n.text);
+  assert.ok(texts.includes('你好呀。'));
+  const helloNode = Object.values(r.story.nodes).find((n) => n.text === '你好呀。');
+  assert.equal(helloNode.speaker, '林澈');
+});
+
+test('round-2: Ink INCLUDE/VAR declaration lines are stripped, not narrative', () => {
+  const ink = [
+    'INCLUDE secret.ink',
+    'VAR mood = "sunny"',
+    '=== start ===',
+    '正常的第一行。',
+    '-> END'
+  ].join('\n');
+  const r = IMP.parseImport('auto', ink, 'demo.ink');
+  assertGraphSound(r.story);
+  const allText = Object.values(r.story.nodes).map((n) => n.text).join('\n');
+  assert.ok(!allText.includes('INCLUDE'));
+  assert.ok(!allText.includes('secret.ink'));
+  assert.ok(!allText.includes('mood'));
+  assert.ok(allText.includes('正常的第一行。'));
+});
+
+test('round-2: finalize warns when text or choices are truncated', () => {
+  const nodes = {
+    start: {
+      speaker: '旁白',
+      text: '字'.repeat(6000),
+      choices: Array.from({ length: 15 }, (_, i) => ({ label: '选项' + i, next: 'end' }))
+    },
+    end: { type: 'ending', endingTitle: '结局', speaker: '旁白', text: '完。' }
+  };
+  const r = IMP.parseImport('json', JSON.stringify({ title: '截断测试', start: 'start', nodes }), 'demo.json');
+  assertGraphSound(r.story);
+  const start = r.story.nodes[r.story.start];
+  assert.equal(start.choices.length, 12);
+  assert.equal(start.text.length, 5000);
+  assert.ok(r.warnings.some((w) => w.includes('截断')));
+});
