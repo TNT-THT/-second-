@@ -189,8 +189,11 @@
             return '<span class="badge">' + esc(b) + '</span>';
           }).join('') + '</div>' +
           '<div class="meta">语言：' + esc(work.lang) + '</div>' +
+          (work.engine ? '<div class="meta">引擎：' + esc(work.engine) + '</div>' : '') +
+          (work.importHint ? '<p class="desc">📥 在本站导入（使用你自己的副本）：' + esc(work.importHint) + '</p>' : '') +
           '<div class="card-actions">' +
             '<a class="btn btn-primary" href="' + esc(work.url) + '" target="_blank" rel="noopener noreferrer">去官方页游玩 ↗</a>' +
+            '<a class="btn btn-ghost" href="#import">去导入端口 ↗</a>' +
           '</div>' +
         '</div>';
       grid.appendChild(card);
@@ -770,6 +773,24 @@
     });
   }
 
+  function readFilesText(fileList) {
+    var files = Array.prototype.slice.call(fileList || []);
+    return Promise.all(files.map(function (f) { return readFileText(f); })).then(function (texts) {
+      return texts.join('\n\n');
+    });
+  }
+
+  function selectedFiles() {
+    var input = $('import-file');
+    return input && input.files ? Array.prototype.slice.call(input.files) : [];
+  }
+
+  function filesLabel(files) {
+    if (!files.length) return '';
+    if (files.length === 1) return files[0].name;
+    return files[0].name + ' 等 ' + files.length + ' 个文件';
+  }
+
   function setImportMessage(text, kind) {
     var el = $('import-msg');
     if (!el) return;
@@ -853,30 +874,30 @@
     if (!fileInput || !parseBtn) return;
 
     fileInput.addEventListener('change', function () {
-      var file = fileInput.files && fileInput.files[0];
-      if (!file) return;
-      $('import-filename').textContent = file.name;
-      readFileText(file).then(function (text) {
+      var files = selectedFiles();
+      if (!files.length) return;
+      $('import-filename').textContent = filesLabel(files);
+      readFilesText(files).then(function (text) {
         if (textArea) textArea.value = text;
-        handleImportText(text, file.name);
+        handleImportText(text, files[0].name);
       }).catch(function () {
         setImportMessage('读取文件失败，请换一种打开方式或改为粘贴文本。', 'err');
       });
     });
 
     parseBtn.addEventListener('click', function () {
-      var file = fileInput.files && fileInput.files[0];
+      var files = selectedFiles();
       var text = textArea ? textArea.value : '';
       if (text && text.trim()) {
-        handleImportText(text, file ? file.name : 'pasted-import.txt');
+        handleImportText(text, files.length ? files[0].name : 'pasted-import.txt');
         return;
       }
-      if (file) {
-        readFileText(file).then(function (t) { handleImportText(t, file.name); })
+      if (files.length) {
+        readFilesText(files).then(function (t) { handleImportText(t, files[0].name); })
           .catch(function () { setImportMessage('读取文件失败，请改为粘贴文本。', 'err'); });
         return;
       }
-      setImportMessage('请先选择一个脚本文件，或把脚本文本粘贴到下方文本框。', 'err');
+      setImportMessage('请先选择脚本文件（可多选），或把脚本文本粘贴到下方文本框。', 'err');
     });
 
     var zone = $('import-dropzone');
@@ -894,12 +915,13 @@
         });
       });
       zone.addEventListener('drop', function (ev) {
-        var file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
-        if (!file) return;
-        $('import-filename').textContent = file.name;
-        readFileText(file).then(function (text) {
+        var files = ev.dataTransfer && ev.dataTransfer.files
+          ? Array.prototype.slice.call(ev.dataTransfer.files) : [];
+        if (!files.length) return;
+        $('import-filename').textContent = filesLabel(files);
+        readFilesText(files).then(function (text) {
           if (textArea) textArea.value = text;
-          handleImportText(text, file.name);
+          handleImportText(text, files[0].name);
         }).catch(function () {
           setImportMessage('读取文件失败，请改为粘贴文本。', 'err');
         });

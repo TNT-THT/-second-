@@ -21,13 +21,14 @@
 (function (global) {
   'use strict';
 
-  var MAX_CHARS = 2000000;
-  var MAX_NODES = 2000;
+  var MAX_CHARS = 8000000;
+  var MAX_NODES = 20000;
   var FORMAT_LABELS = {
     json: 'JSON',
     twee: 'Twine (Twee)',
     renpy: "Ren'Py (.rpy)",
     ink: 'Ink (.ink)',
+    tyrano: 'TyranoScript (.ks)',
     text: '通用 TXT 脚本'
   };
   var PALETTE = ['#e58bb1', '#6f9fd8', '#b493e6', '#5fb4a5', '#e5989b', '#e8a94b'];
@@ -550,7 +551,7 @@
     var lines = text.split(/\r\n|\r|\n/);
     var defineMap = {};
     var dm;
-    var defineRe = /^\s*define\s+([A-Za-z_][\w.]*)\s*=\s*Character\(\s*(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/gm;
+    var defineRe = /^\s*define\s+([A-Za-z_][\w.]*)\s*=\s*Character\(\s*(?:_\(\s*)?(?:"((?:[^"\\]|\\.)*)"|'([^']*)')/gm;
     while ((dm = defineRe.exec(text)) !== null) {
       defineMap[dm[1]] = unescapeRenpy(dm[2] != null ? dm[2] : (dm[3] || dm[1]));
     }
@@ -570,7 +571,7 @@
     var blocks = [];
     var currentBlock = null;
     lines.forEach(function (line) {
-      var lm = line.match(/^label\s+([\w.]+)\s*:\s*(?:#.*)?$/);
+      var lm = line.match(/^label\s+([\w.]+)\s*(?:\([^)]*\))?\s*:\s*(?:#.*)?$/);
       if (lm) {
         currentBlock = { name: lm[1], lines: [] };
         blocks.push(currentBlock);
@@ -711,25 +712,35 @@
         if (/^menu\s*:\s*(?:#.*)?$/.test(trimmedLine)) {
           var entries = [];
           var curEntry = null;
+          var promptLines = [];
+          var sawCondition = false;
           while (li < blines.length) {
             var eraw = blines[li];
             var etrim = eraw.trim();
             if (!etrim) { li += 1; continue; }
             var eindent = eraw.length - eraw.replace(/^\s+/, '').length;
             if (eindent <= indent) break;
-            var em = etrim.match(/^"((?:[^"\\]|\\.)*)"\s*:\s*(jump\s+([\w.]+))?\s*(?:#.*)?$/);
+            var em = etrim.match(/^"((?:[^"\\]|\\.)*)"\s*(?:if\s+.+)?\s*:\s*(jump\s+([\w.]+))?\s*(?:#.*)?$/);
             if (em) {
+              if (/"\s+if\s+/.test(etrim)) sawCondition = true;
               curEntry = { label: unescapeRenpy(em[1]), inlineJump: em[3] || null, body: [] };
               entries.push(curEntry);
             } else if (curEntry) {
               curEntry.body.push(eraw);
+            } else if (dialogueRe.test(etrim)) {
+              promptLines.push(etrim);
             }
             li += 1;
           }
+          if (sawCondition) noteStripped('选项目带的 if 条件（已忽略条件，所有选项保留）');
           if (!entries.length) {
             warn(ctx, '发现一个空的 menu，已忽略。');
             continue;
           }
+          promptLines.forEach(function (pline) {
+            var pm = pline.match(dialogueRe);
+            if (pm) emitMain(displayName(pm[1]), sanitizeText(unescapeRenpy(pm[2]), 5000));
+          });
           var choiceNode = { type: 'choice', speaker: '旁白', text: '', choices: [] };
           var choiceId = emitMain('旁白', '', base + '_menu_' + (seq++));
           graph.nodes[choiceId] = choiceNode;
@@ -763,8 +774,14 @@
           last = choiceId;
           continue;
         }
-        if (/^(if|elif|else|while|for|python)\b.*:\s*(?:#.*)?$/.test(trimmedLine)) {
-          noteStripped('条件/循环/Python 代码块');
+        if (/^(if|elif|else)\b.*:\s*(?:#.*)?$/.test(trimmedLine)) {
+          // Flatten conditionals: branch dialogue is imported in source
+          // order; conditions cannot be evaluated during a static import.
+          noteStripped('条件分支（if/else 条件被忽略、内容已平铺导入）');
+          continue;
+        }
+        if (/^(while|for|python|init|screen|transform|style)\b.*:\s*(?:#.*)?$/.test(trimmedLine)) {
+          noteStripped('循环/Python/screen 代码块');
           while (li < blines.length) {
             var nraw = blines[li];
             if (nraw.trim() === '') { li += 1; continue; }
@@ -1307,6 +1324,214 @@
     }, ctx);
   }
 
+  /* ---------------- TyranoScript (.ks, subset) ---------------- */
+
+  function tyranoAttr(attrs, name) {
+    var s = ' ' + String(attrs || '') + ' ';
+    var needle = ' ' + name + '=';
+    var i = s.indexOf(needle);
+    if (i === -1) return '';
+    var rest = s.slice(i + needle.length);
+    var q = rest.charAt(0);
+    if (q === '"' || q === "'") {
+      var end = rest.indexOf(q, 1);
+      return end === -1 ? rest.slice(1) : rest.slice(1, end);
+    }
+    var m = rest.match(/^[^\s\]]+/);
+    return m ? m[0] : '';
+  }
+
+  function tyranoStripTags(s) {
+    return String(s || '').replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  function parseTyrano(text, ctx) {
+    warn(ctx, '注意：这是 TyranoScript (.ks) 子集导入——只处理 *标签、文本行、[link] 选项与 [jump] 跳转；条件、变量、宏与插件标签会被剥离并在报告中提示。跨文件 jump（storage=）会指向占位结局。');
+    var lines = text.split(/\r\n|\r|\n/);
+    var blocks = [];
+    var current = null;
+    var seenLabels = {};
+    lines.forEach(function (line) {
+      var lm = line.match(/^\s*\*([^\s|\]]+)(?:\|[^\n]*)?\s*$/);
+      if (lm) {
+        var lname = lm[1].trim();
+        if (seenLabels[lname]) {
+          warn(ctx, '检测到重复的 *标签（多文件合并导入时，同名 jump 将指向第一个）：*' + lname);
+        }
+        seenLabels[lname] = 1;
+        current = { name: lname, lines: [] };
+        blocks.push(current);
+      } else if (current) {
+        current.lines.push(line);
+      } else if (line.trim()) {
+        current = { name: '__intro__', lines: [line] };
+        blocks.push(current);
+      }
+    });
+    if (!blocks.length) throw new Error('没有找到任何 TyranoScript 标签（形如 *start）或文本行。');
+
+    var graph = new Graph();
+    var strippedKinds = {};
+    function noteTyranoStripped(kind) {
+      if (!strippedKinds[kind]) {
+        strippedKinds[kind] = 1;
+        warn(ctx, '已剥离 TyranoScript 的「' + kind + '」类标签（导入子集不执行代码）。');
+      }
+    }
+    function labelNodeId(name) {
+      var b = sanitizeText('label:' + name, 80).replace(/\s+/g, '-');
+      if (isDangerousId(b)) b = 'node-' + b;
+      return b;
+    }
+    function jumpTargetId(attrs) {
+      var storage = tyranoAttr(attrs, 'storage');
+      var target = tyranoAttr(attrs, 'target').replace(/^\*/, '');
+      if (storage) {
+        noteTyranoStripped('跨文件 jump（storage=）');
+        return '__import_end__';
+      }
+      return target ? labelNodeId(target) : '__import_end__';
+    }
+
+    blocks.forEach(function (block, blockIndex) {
+      var fallthrough = blockIndex + 1 < blocks.length
+        ? labelNodeId(blocks[blockIndex + 1].name)
+        : '__import_end__';
+      var last = null;
+      var buffer = [];
+      var seq = 0;
+      var terminated = false;
+      var firstEmitted = false;
+      var openChoice = null;
+
+      function emitNode(node, suffix) {
+        var id;
+        if (!firstEmitted) {
+          id = graph.add(labelNodeId(block.name), node);
+          firstEmitted = true;
+        } else {
+          id = graph.add(labelNodeId(block.name) + suffix, node);
+        }
+        if (last) linkNext(graph, last, id);
+        last = id;
+        return id;
+      }
+      function flushBuffer() {
+        if (!buffer.length) return null;
+        var txt = sanitizeText(buffer.join('\n'), 5000);
+        buffer = [];
+        if (!txt.trim()) return null;
+        return emitNode({ speaker: '旁白', text: txt }, '_' + (seq++));
+      }
+      function ensureChoice() {
+        flushBuffer();
+        if (openChoice && last === openChoice) return openChoice;
+        var node = { type: 'choice', speaker: '旁白', text: '', choices: [] };
+        openChoice = emitNode(node, '_choice_' + (seq++));
+        return openChoice;
+      }
+      function afterChoiceGroup() {
+        return !!(openChoice && last === openChoice && !buffer.length);
+      }
+
+      for (var li = 0; li < block.lines.length && !terminated; li++) {
+        var raw = block.lines[li];
+        var trimmed = raw.trim();
+        if (!trimmed) continue;
+        if (trimmed.charAt(0) === ';' || trimmed.indexOf('//') === 0) continue;
+
+        var linkRe = /\[link\b([^\]]*)\]([\s\S]*?)\[\/link\]/g;
+        var linkMatch;
+        var foundLink = false;
+        while ((linkMatch = linkRe.exec(trimmed)) !== null) {
+          foundLink = true;
+          var cid = ensureChoice();
+          var labelText = sanitizeText(tyranoStripTags(linkMatch[2]), 200) || '选项';
+          graph.nodes[cid].choices.push({ label: labelText, next: jumpTargetId(linkMatch[1]), affection: 1 });
+        }
+        if (foundLink) continue;
+
+        var jumpM = trimmed.match(/^\[jump\b([^\]]*)\]\s*$/);
+        if (jumpM) {
+          if (afterChoiceGroup()) {
+            noteTyranoStripped('选项组之后的 jump（无从表达，已忽略跳转目标）');
+            terminated = true;
+            break;
+          }
+          flushBuffer();
+          var jt = jumpTargetId(jumpM[1]);
+          if (last) {
+            linkNext(graph, last, jt);
+          } else {
+            var jid = emitNode({ speaker: '旁白', text: '……' }, '');
+            graph.nodes[jid].next = jt;
+          }
+          terminated = true;
+          break;
+        }
+        if (/^\[s\]\s*$/.test(trimmed)) {
+          if (afterChoiceGroup()) {
+            terminated = true;
+            break;
+          }
+          flushBuffer();
+          var endId = emitNode({
+            type: 'ending',
+            endingTitle: '结局 · ' + sanitizeText(block.name, 60),
+            speaker: '旁白',
+            text: '（源文件在此处以 [s] 停止，导入为结局。）'
+          }, '_ending');
+          delete graph.nodes[endId].next;
+          terminated = true;
+          break;
+        }
+        if (trimmed.charAt(0) === '[') {
+          var rest = tyranoStripTags(trimmed);
+          if (rest) {
+            buffer.push(rest);
+            openChoice = null;
+          } else {
+            noteTyranoStripped('场景/插件/条件标签');
+          }
+          continue;
+        }
+        if (trimmed.charAt(0) === '@') {
+          var atext = sanitizeText(tyranoStripTags(trimmed.slice(1)), 5000);
+          if (atext) buffer.push(atext);
+          openChoice = null;
+          continue;
+        }
+        buffer.push(sanitizeText(tyranoStripTags(trimmed), 5000));
+        openChoice = null;
+      }
+
+      if (!terminated) {
+        flushBuffer();
+        if (last && graph.nodes[last] && !graph.nodes[last].next &&
+            graph.nodes[last].type !== 'choice' && graph.nodes[last].type !== 'ending') {
+          graph.nodes[last].next = fallthrough;
+        }
+        if (!last) {
+          var emptyId = emitNode({
+            speaker: '旁白',
+            text: '（导入提示：标签「*' + sanitizeText(block.name, 60) + '」是空的。）'
+          }, '');
+          graph.nodes[emptyId].next = fallthrough;
+        }
+      }
+    });
+
+    var startBlock = null;
+    blocks.forEach(function (b) { if (!startBlock && b.name === 'start') startBlock = b; });
+    if (!startBlock) startBlock = blocks[0];
+    return finalizeStory({
+      title: fileBaseName(ctx.filename),
+      start: labelNodeId(startBlock.name),
+      nodes: graph.nodes
+    }, ctx);
+  }
+
+
   /* ---------------- Dispatch ---------------- */
 
   function detectFormat(filename, text) {
@@ -1317,21 +1542,39 @@
     if (e === 'rpy') return 'renpy';
     if (e === 'twee' || e === 'tw') return 'twee';
     if (e === 'ink') return 'ink';
+    if (e === 'ks') return 'tyrano';
     var body = String(text || '');
     var head = body.slice(0, 200000);
     var trimmed = head.trim();
     if (trimmed.charAt(0) === '{' || trimmed.charAt(0) === '[') return 'json';
     if (/(^|\n)::\s+\S/.test(head)) return 'twee';
-    if (/(^|\n)label\s+[\w.]+\s*:/.test(head) || /(^|\n)\s*menu\s*:/.test(head)) return 'renpy';
+    if (/(^|\n)label\s+[\w.]+\s*(?:\([^)]*\))?\s*:/.test(head) || /(^|\n)\s*menu\s*:/.test(head)) return 'renpy';
     if (/(^|\n)={2,}\s*\S/.test(head) || /(^|\n)\s*->\s*\w/.test(head)) return 'ink';
+    if (/(^|\n)\*[\w.\-]+\s*(?:\|[^\n]*)?(?=\n|$)/.test(head) && /\[jump\s|\[link\s/.test(head)) return 'tyrano';
     if (e === 'txt' || e === 'md' || e === '') return 'text';
     return 'text';
   }
 
+  function looksBinary(text) {
+    var sample = String(text || '').slice(0, 100000);
+    if (sample.indexOf('\0') !== -1) return true;
+    var bad = 0;
+    for (var i = 0; i < sample.length; i++) {
+      var c = sample.charCodeAt(i);
+      if ((c < 32 && c !== 9 && c !== 10 && c !== 13) || c === 0xfffd) bad += 1;
+    }
+    return sample.length > 0 && bad / sample.length > 0.01;
+  }
+
+  var BINARY_HINT = '这看起来不是 UTF-8 文本：可能是编译后的 Ren\'Py 脚本（.rpyc）或 UTF-16 编码的文本文件。本站只能解析 UTF-8 文本脚本——Ren\'Py 官方原作请先从 Steam 安装游戏，再用 unrpa 等工具把游戏 `game/` 目录里的 .rpyc 解包为 .rpy 文本后导入；若是文本被存成了 UTF-16，请另存为 UTF-8 后再导入。';
+
   function parseImport(format, text, filename) {
     if (typeof text !== 'string' || !text.trim()) throw new Error('文件是空的。');
+    if (/\.rpyc$/i.test(String(filename || '')) || looksBinary(text)) {
+      throw new Error(BINARY_HINT);
+    }
     if (text.length > MAX_CHARS) {
-      throw new Error('文件过大（超过约 2 MB 文本），请拆分后再导入。');
+      throw new Error('文件过大（超过约 ' + Math.round(MAX_CHARS / 1000000) + ' MB 文本）。同一作品的多个脚本文件可一次多选导入，请勿超过此上限。');
     }
     var fmt = format && format !== 'auto' ? format : detectFormat(filename, text);
     if (!FORMAT_LABELS[fmt]) throw new Error('不支持的格式：' + fmt);
@@ -1345,6 +1588,7 @@
     else if (fmt === 'twee') result = parseTwee(text, ctx);
     else if (fmt === 'renpy') result = parseRenpy(text, ctx);
     else if (fmt === 'ink') result = parseInk(text, ctx);
+    else if (fmt === 'tyrano') result = parseTyrano(text, ctx);
     else result = parsePlainText(text, ctx);
     result.format = fmt;
     result.formatLabel = FORMAT_LABELS[fmt];
@@ -1364,6 +1608,7 @@
     parseTwee: parseTwee,
     parseRenpy: parseRenpy,
     parseInk: parseInk,
+    parseTyrano: parseTyrano,
     parsePlainText: parsePlainText,
     finalizeStory: finalizeStory
   };

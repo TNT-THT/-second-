@@ -121,24 +121,26 @@
           <option value="twee">Twine Twee（.twee / .tw）</option>
           <option value="renpy">Ren'Py（.rpy，子集）</option>
           <option value="ink">Ink（.ink，子集）</option>
+          <option value="tyrano">TyranoScript（.ks，子集）</option>
           <option value="json">本站 JSON / 场景数组 JSON</option>
           <option value="text">通用 TXT 脚本</option>
         </select>
       </p>
       <p>
-        <label for="import-file"><strong>选择脚本文件</strong></label>
-        <input type="file" id="import-file" accept=".json,.twee,.tw,.rpy,.ink,.txt,.md">
+        <label for="import-file"><strong>选择脚本文件（可多选）</strong></label>
+        <input type="file" id="import-file" multiple accept=".json,.twee,.tw,.rpy,.rpyc,.ink,.ks,.txt,.md">
         <span class="meta" id="import-filename"></span>
       </p>
-      <p><label class="meta" for="import-text">也可以把文件直接拖到这个区域；或把脚本文本粘贴到下面后点击「解析预览」：</label></p>
+      <p><label class="meta" for="import-text">也可以把文件直接拖到这个区域（多个文件会合并导入，适合按章节拆分的 Ren'Py 原作脚本）；或把脚本文本粘贴到下面后点击「解析预览」。注意：Ren'Py 原作发行版里是编译文件 .rpyc，需先用 unrpa 解包为 .rpy 文本再导入：</label></p>
       <textarea id="import-text" rows="10" spellcheck="false"
-        placeholder="在此粘贴脚本文本，例如 Twee 的 :: 段落、Ren'Py 的 label、Ink 的 === knot ===、通用 TXT（@label / 名字：对白 / 选择：- 选项 -> 目标），或本网站导出的 JSON。"></textarea>
+        placeholder="在此粘贴脚本文本，例如 Twee 的 :: 段落、Ren'Py 的 label、Ink 的 === knot ===、TyranoScript 的 *标签、通用 TXT（@label / 名字：对白 / 选择：- 选项 -> 目标），或本网站导出的 JSON。"></textarea>
       <div class="card-actions">
         <button type="button" class="btn btn-primary" id="btn-import-parse">解析预览</button>
         <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.twee" data-sample-name="example.twee">载入 Twee 示例</button>
         <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.rpy" data-sample-name="example.rpy">载入 Ren'Py 示例</button>
         <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.ink" data-sample-name="example.ink">载入 Ink 示例</button>
         <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.txt" data-sample-name="example.txt">载入 TXT 示例</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.ks" data-sample-name="example.ks">载入 TyranoScript 示例</button>
         <a class="btn btn-ghost btn-small" href="./samples/example.twee" download>下载 Twee 示例</a>
       </div>
       <p class="msg" id="import-msg" aria-live="polite"></p>
@@ -161,7 +163,8 @@
       <strong>导入须知：</strong>
       仅解析静态脚本，<strong>绝不执行</strong>源文件里的任何代码（Ren'Py 的 Python、Twine 宏、Ink 函数都会被剥离并提示），HTML 标签会被转成纯文本。
       指向不存在标签的链接会生成占位结局并在报告中提示。Ren'Py 与 Ink 支持的是常用子集（见解析报告与 README），
-      复杂的脚本可能需要简单清理后再导入。请只导入你有权使用的脚本文本；本站不分发导入内容。
+      复杂的脚本可能需要简单清理后再导入。请只导入你有权使用的脚本文本；本站不分发导入内容。<br>
+      <strong>把官方免费原作导入本站的做法：</strong>先在 Steam 免费领取并安装原作，认真游玩官方版本；如需在本页重温，可用你自有副本的游戏目录提取<strong>文本脚本</strong>（Ren'Py 的 .rpyc 用 unrpa 解包为 .rpy；TyranoScript 为 .ks；其他引擎可用 GARbro 等工具导出纯文本），再在此导入——解析与保存只发生在你的浏览器本地，本站不收录、也不分发任何原作文件。
     </div>
   </section>
 
@@ -171,6 +174,7 @@
     <p class="section-note">
       这里收录的是现有的、官方公开发行的免费（或免费本体）纯爱向视觉小说，全部只提供官方商店页链接，
       游玩请前往官方页下载正版。本站不转载这些作品的原文、立绘、CG 或音乐。
+      下方每张卡片还标注了引擎与「用自有副本脚本导入本站」的方法：把官方免费原作的文本脚本提取后从上方导入端口导入，同样可以在本站游玩且每个选项自动上锁——导入只发生在你的浏览器本地，本站仓库不收录原作文件。
     </p>
     <div class="notice">
       <strong>本站筛选标准（收录时核验）：</strong>官方发行页为免费 / 免费本体、恋爱视觉小说类别；
