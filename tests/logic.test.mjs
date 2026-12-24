@@ -174,12 +174,14 @@ test('detectFormat sniffs content when the extension is absent', () => {
   assert.equal(IMP.detectFormat('noext', ':: Start\nhello'), 'twee');
   assert.equal(IMP.detectFormat('noext', 'label start:\n    "hi"'), 'renpy');
   assert.equal(IMP.detectFormat('noext', '=== start ===\nhi'), 'ink');
+  assert.equal(IMP.detectFormat('x.ks', ''), 'tyrano');
+  assert.equal(IMP.detectFormat('noext', '*start\n[jump target=*a]'), 'tyrano');
   assert.equal(IMP.detectFormat('noext', '{"nodes":{}}'), 'json');
   assert.equal(IMP.detectFormat('noext', '@label a\n旁白：hi'), 'text');
 });
 
 test('bundled samples parse, resolve and expose locked choice nodes', () => {
-  for (const file of ['example.twee', 'example.rpy', 'example.ink', 'example.txt']) {
+  for (const file of ['example.twee', 'example.rpy', 'example.ink', 'example.txt', 'example.ks']) {
     const text = readFileSync(new URL(`../samples/${file}`, import.meta.url), 'utf8');
     const result = IMP.parseImport('auto', text, file);
     assert.ok(result.stats.choiceNodes >= 1, `${file} has choice nodes`);
@@ -385,4 +387,75 @@ test('round-2: finalize warns when text or choices are truncated', () => {
   assert.equal(start.choices.length, 12);
   assert.equal(start.text.length, 5000);
   assert.ok(r.warnings.some((w) => w.includes('截断')));
+});
+
+test('round-3: RenPy label args, Character(_("name")), menu prompt/conditions, if-flatten', () => {
+  const rpy = [
+    'define lin = Character(_("林澈"))',
+    'label start(force=False):',
+    '    lin "你好。"',
+    '    if force:',
+    '        "条件里的话。"',
+    '    else:',
+    '        "另一句。"',
+    '    menu:',
+    '        "想说什么？"',
+    '        "过去" if not done:',
+    '            jump a',
+    '        "留下":',
+    '            jump b',
+    'label a:',
+    '    lin "甲的结局。"',
+    '    return',
+    'label b:',
+    '    lin "乙的结局。"',
+    '    return'
+  ].join('\n');
+  const r = IMP.parseImport('auto', rpy, 'demo3.rpy');
+  assertGraphSound(r.story);
+  const texts = Object.values(r.story.nodes).map((n) => n.text || '').join('\n');
+  assert.ok(texts.includes('你好'));
+  assert.ok(texts.includes('条件里的话'));
+  assert.ok(texts.includes('另一句'));
+  assert.ok(texts.includes('想说什么'));
+  assert.ok(Object.values(r.story.nodes).some((n) => n.speaker === '林澈'));
+  const choice = Object.values(r.story.nodes).find((n) => n.type === 'choice');
+  assert.deepEqual(choice.choices.map((c) => c.label), ['过去', '留下']);
+  assert.ok(r.warnings.some((w) => w.includes('if 条件')));
+  assert.ok(r.warnings.some((w) => w.includes('平铺')));
+});
+
+test('round-3: TyranoScript .ks labels/links/jumps parse and resolve', () => {
+  const ks = [
+    '*start',
+    '车站的雨棚下，他正收起湿伞。[p]',
+    '她站在柱子边，朝他挥了挥手。',
+    '[link target=*left]「一起等雨停。」[/link]',
+    '[link target="*right"]「先去买两杯热的。」[/link]',
+    '[s]',
+    '*left',
+    '两个人并肩站在雨棚边。',
+    '[jump target=*ending1]',
+    '*right',
+    '他跑进雨里买回两杯热茶。',
+    '[jump target=*ending2]',
+    '*ending1',
+    '雨停时，她说：「下次下雨，我陪你一起等这场雨。」',
+    '[s]',
+    '*ending2',
+    '茶还热着，雨声却小了。',
+    '[s]'
+  ].join('\n');
+  const r = IMP.parseImport('auto', ks, 'demo.ks');
+  assert.equal(r.format, 'tyrano');
+  assertGraphSound(r.story);
+  const choice = Object.values(r.story.nodes).find((n) => n.type === 'choice');
+  assert.deepEqual(choice.choices.map((c) => c.label), ['「一起等雨停。」', '「先去买两杯热的。」']);
+  assert.equal(r.stats.choiceNodes, 1);
+  assert.ok(r.stats.endings >= 2);
+});
+
+test('round-3: compiled .rpyc / binary input is rejected with unrpa guidance', () => {
+  assert.throws(() => IMP.parseImport('auto', 'not really text', 'script.rpyc'), /unrpa/);
+  assert.throws(() => IMP.parseImport('auto', 'abc\u0000def', 'script.rpy'), /unrpa/);
 });
