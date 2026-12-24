@@ -15,6 +15,7 @@
     <a class="brand" href="#top">💗 纯爱书架 · 洛谷选项站</a>
     <nav aria-label="主导航">
       <a href="#play">站内游玩</a>
+      <a href="#import">导入作品</a>
       <a href="#catalog">站外原作导览</a>
       <a href="#how">玩法与验证说明</a>
       <a href="#deploy">GitHub Pages 部署</a>
@@ -103,6 +104,67 @@
     <div id="ending-area"></div>
   </section>
 
+  <!-- ============ 导入端口 ============ -->
+  <section class="block" id="import">
+    <h2 class="section-title">导入端口 · 把现成视觉小说脚本接上洛谷锁</h2>
+    <p class="section-note">
+      把使用通用格式写的视觉小说脚本导入本站，解析出的<strong>每一个选项都会自动套上同一套洛谷规则</strong>：
+      选项出现时随机抽题、默认锁定，粘贴对应题目的洛谷通过链接后才可选——和上方原创短篇完全一致。
+      文件只在你的浏览器里本地解析，不会上传到任何服务器；导入的作品保存在本机浏览器，可在书架卡片上导出备份或删除。
+    </p>
+
+    <div class="how-card dropzone" id="import-dropzone">
+      <p style="margin-top:0">
+        <label for="import-format"><strong>格式</strong></label>
+        <select id="import-format">
+          <option value="auto">自动识别</option>
+          <option value="twee">Twine Twee（.twee / .tw）</option>
+          <option value="renpy">Ren'Py（.rpy，子集）</option>
+          <option value="ink">Ink（.ink，子集）</option>
+          <option value="json">本站 JSON / 场景数组 JSON</option>
+          <option value="text">通用 TXT 脚本</option>
+        </select>
+      </p>
+      <p>
+        <label for="import-file"><strong>选择脚本文件</strong></label>
+        <input type="file" id="import-file" accept=".json,.twee,.tw,.rpy,.ink,.txt,.md">
+        <span class="meta" id="import-filename"></span>
+      </p>
+      <p class="meta">也可以把文件直接拖到这个区域；或把脚本文本粘贴到下面后点击「解析预览」：</p>
+      <textarea id="import-text" rows="10" spellcheck="false"
+        placeholder="在此粘贴脚本文本，例如 Twee 的 :: 段落、Ren'Py 的 label、Ink 的 === knot ===、通用 TXT（@label / 名字：对白 / 选择：- 选项 -> 目标），或本网站导出的 JSON。"></textarea>
+      <div class="card-actions">
+        <button type="button" class="btn btn-primary" id="btn-import-parse">解析预览</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.twee" data-sample-name="example.twee">载入 Twee 示例</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.rpy" data-sample-name="example.rpy">载入 Ren'Py 示例</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.ink" data-sample-name="example.ink">载入 Ink 示例</button>
+        <button type="button" class="btn btn-ghost btn-small" data-sample="./samples/example.txt" data-sample-name="example.txt">载入 TXT 示例</button>
+        <a class="btn btn-ghost btn-small" href="./samples/example.twee" download>下载 Twee 示例</a>
+      </div>
+      <p class="msg" id="import-msg" aria-live="polite"></p>
+
+      <div class="import-report hidden" id="import-report">
+        <h3 id="import-report-title" style="margin-top:0"></h3>
+        <p id="import-report-stats"></p>
+        <div id="import-report-warnings-wrap">
+          <p><strong>解析提示与限制：</strong></p>
+          <ul id="import-report-warnings"></ul>
+        </div>
+        <p>
+          <button type="button" class="btn btn-ghost" id="btn-import-add-shelf">加入书架</button>
+          <button type="button" class="btn btn-primary" id="btn-import-add-play">加入并立即游玩</button>
+        </p>
+      </div>
+    </div>
+
+    <div class="notice">
+      <strong>导入须知：</strong>
+      仅解析静态脚本，<strong>绝不执行</strong>源文件里的任何代码（Ren'Py 的 Python、Twine 宏、Ink 函数都会被剥离并提示），HTML 标签会被转成纯文本。
+      指向不存在标签的链接会生成占位结局并在报告中提示。Ren'Py 与 Ink 支持的是常用子集（见解析报告与 README），
+      复杂的脚本可能需要简单清理后再导入。请只导入你有权使用的脚本文本；本站不分发导入内容。
+    </div>
+  </section>
+
   <!-- ============ 站外导览 ============ -->
   <section class="block" id="catalog">
     <h2 class="section-title">站外原作导览 · 官方免费作品</h2>
@@ -162,7 +224,7 @@
 
       <h3>四、数据保存在哪里</h3>
       <ul>
-        <li>解锁记录与收集到的结局只保存在你自己的浏览器（localStorage）；进行中的篇章保存在本标签页会话中。</li>
+        <li>解锁记录、收集到的结局、进行中的篇章与导入的作品都只保存在你自己的浏览器（localStorage），关闭再打开仍可「继续游玩」；清除浏览器数据后会消失。</li>
         <li>清除浏览器数据后，解锁与结局记录会消失，但不影响再次游玩。</li>
       </ul>
       <p>
@@ -202,6 +264,7 @@
 <script src="./js/luogu.js"></script>
 <script src="./js/problems.js"></script>
 <script src="./js/stories.js"></script>
+<script src="./js/importers.js"></script>
 <script src="./js/app.js"></script>
 </body>
 </html>

@@ -151,6 +151,17 @@ h2.section-title{font-size:1.5rem;color:var(--plum);margin:0 0 6px}
 .tier-table th,.tier-table td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
 .tier-table th{background:#fdf1f4}
 
+/* ---- Import port ---- */
+.dropzone{border:2px dashed #e5b8c6;transition:border-color .2s,background .2s}
+.dropzone.drag-over{border-color:var(--rose);background:#fff0f4}
+.dropzone textarea{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;
+  font:inherit;font-size:.9rem;resize:vertical;background:#fffdfb}
+.dropzone select,.dropzone input[type="file"]{font:inherit;font-size:.92rem;padding:6px 8px;
+  border:1.5px solid var(--line);border-radius:10px;background:#fff}
+.import-report{margin-top:16px;background:linear-gradient(135deg,#fff0f4,#fff8ec);
+  border:1.5px solid #f3c3d3;border-radius:16px;padding:16px 18px}
+.import-report h3{color:var(--rose-dark)}
+
 footer.site{margin-top:48px;border-top:1px solid var(--line);background:#fff}
 .footer-inner{max-width:1080px;margin:auto;padding:24px 20px;color:var(--muted);font-size:.88rem}
 

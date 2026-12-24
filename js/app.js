@@ -10,6 +10,7 @@
   var UNLOCK_KEY = 'vn-unlocks-v1';
   var ENDINGS_KEY = 'vn-endings-v1';
   var RUN_KEY = 'vn-run-v1';
+  var IMPORTED_KEY = 'vn-imported-v1';
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -26,12 +27,44 @@
   function lsSet(key, value) {
     try { window.localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* private mode */ }
   }
+  function lsObject(key) {
+    var v = lsGet(key, null);
+    return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  }
+  function sanitizeTheme(theme) {
+    return ['rain', 'stars', 'post', 'ext'].indexOf(theme) !== -1 ? theme : 'post';
+  }
+  function endingsTotalFor(story) {
+    if (story && typeof story.endingsTotal === 'number' && story.endingsTotal >= 0) {
+      return story.endingsTotal;
+    }
+    var count = 0;
+    if (story && story.nodes) {
+      Object.keys(story.nodes).forEach(function (id) {
+        if (story.nodes[id] && story.nodes[id].type === 'ending') count += 1;
+      });
+    }
+    return count;
+  }
+  function getImportedStories() {
+    var v = lsGet(IMPORTED_KEY, []);
+    if (!Array.isArray(v)) return [];
+    return v.filter(function (s) { return s && typeof s === 'object' && s.id && s.nodes; });
+  }
+  function allStories() {
+    return (window.STORIES || []).concat(getImportedStories());
+  }
+  function findStory(storyId) {
+    var found = null;
+    allStories().forEach(function (s) { if (s.id === storyId) found = s; });
+    return found;
+  }
   function reducedMotion() {
     return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   }
 
   var view = null;   // {story, nodeId, affection, historyNodeIds, pathChoices}
-  var run = null;    // {runNonce, nodeNonces, assignments, snapshots} (persisted in sessionStorage)
+  var run = null;    // {runNonce, nodeNonces, assignments, snapshots} (persisted in localStorage)
   var typeTimer = null;
   var typing = false;
   var fullText = '';
@@ -39,42 +72,45 @@
   /* ---------------- Shelf & catalog rendering ---------------- */
 
   function endingsFor(storyId) {
-    var all = lsGet(ENDINGS_KEY, {});
+    var all = lsObject(ENDINGS_KEY);
     return Array.isArray(all[storyId]) ? all[storyId] : [];
   }
 
   function savedRunFor(storyId) {
-    try {
-      var raw = window.sessionStorage.getItem(RUN_KEY);
-      if (!raw) return null;
-      var data = JSON.parse(raw);
-      return data && data.view && data.view.storyId === storyId ? data : null;
-    } catch (e) { return null; }
+    var data = lsGet(RUN_KEY, null);
+    if (!data || typeof data !== 'object' || !data.view || !data.run) return null;
+    return data.view.storyId === storyId ? data : null;
   }
 
   function renderShelf() {
     var grid = $('story-grid');
+    if (!grid) return;
     grid.innerHTML = '';
-    window.STORIES.forEach(function (story) {
+    allStories().forEach(function (story) {
       var got = endingsFor(story.id).length;
       var saved = savedRunFor(story.id);
+      var badges = Array.isArray(story.badges) ? story.badges : [];
       var card = document.createElement('article');
       card.className = 'card';
       card.innerHTML =
-        '<div class="cover theme-' + esc(story.theme) + '">' +
-          '<span class="cover-sub">站内可玩 · 无需下载</span>' +
+        '<div class="cover theme-' + sanitizeTheme(story.theme) + '">' +
+          '<span class="cover-sub">' + (story.imported ? '导入作品 · 已自动加洛谷锁' : '站内可玩 · 无需下载') + '</span>' +
           '<span class="cover-title">' + esc(story.title) + '</span>' +
         '</div>' +
         '<div class="card-body">' +
           '<p class="tagline">' + esc(story.tagline) + '</p>' +
           '<div class="meta">' + esc(story.cast) + ' · ' + esc(story.minutes) + '</div>' +
-          '<div class="meta">结局收集：' + got + ' / ' + story.endingsTotal + '</div>' +
-          '<div class="badges">' + story.badges.map(function (b) {
+          '<div class="meta">结局收集：' + got + ' / ' + endingsTotalFor(story) + '</div>' +
+          '<div class="badges">' + badges.map(function (b) {
             return '<span class="badge">' + esc(b) + '</span>';
           }).join('') + '</div>' +
           '<div class="card-actions">' +
             '<button type="button" class="btn btn-primary" data-start="' + esc(story.id) + '">开始游玩</button>' +
             (saved ? '<button type="button" class="btn btn-ghost" data-continue="' + esc(story.id) + '">继续游玩</button>' : '') +
+            (story.imported
+              ? '<button type="button" class="btn btn-ghost btn-small" data-export-import="' + esc(story.id) + '">导出</button>' +
+                '<button type="button" class="btn btn-ghost btn-small" data-delete-import="' + esc(story.id) + '">删除导入</button>'
+              : '') +
           '</div>' +
         '</div>';
       grid.appendChild(card);
@@ -85,6 +121,54 @@
     grid.querySelectorAll('[data-continue]').forEach(function (btn) {
       btn.addEventListener('click', function () { startStory(btn.getAttribute('data-continue'), true); });
     });
+    grid.querySelectorAll('[data-export-import]').forEach(function (btn) {
+      btn.addEventListener('click', function () { exportImportedStory(btn.getAttribute('data-export-import')); });
+    });
+    grid.querySelectorAll('[data-delete-import]').forEach(function (btn) {
+      btn.addEventListener('click', function () { deleteImportedStory(btn.getAttribute('data-delete-import')); });
+    });
+  }
+
+  function persistImported(list) {
+    try {
+      window.localStorage.setItem(IMPORTED_KEY, JSON.stringify(list));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function exportImportedStory(storyId) {
+    var story = findStory(storyId);
+    if (!story) return;
+    var blob = new Blob([JSON.stringify(story, null, 2)], { type: 'application/json' });
+    var url = window.URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = String(story.id).replace(/[^\w\-]+/g, '-') + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { window.URL.revokeObjectURL(url); }, 500);
+  }
+
+  function deleteImportedStory(storyId) {
+    var story = findStory(storyId);
+    if (!story || !story.imported) return;
+    if (!window.confirm('删除导入作品「' + story.title + '」？本机保存的副本与已收集的相关结局将被清除。')) return;
+    var list = getImportedStories().filter(function (s) { return s.id !== storyId; });
+    persistImported(list);
+    var endings = lsObject(ENDINGS_KEY);
+    delete endings[storyId];
+    lsSet(ENDINGS_KEY, endings);
+    if (savedRunFor(storyId)) clearSavedRun();
+    if (view && view.story && view.story.id === storyId) {
+      view = null;
+      run = null;
+      if (typeTimer) { clearInterval(typeTimer); typeTimer = null; }
+      $('player-section').classList.add('hidden');
+    }
+    renderShelf();
   }
 
   function renderCatalog() {
@@ -117,54 +201,75 @@
 
   function saveRun() {
     if (!view || !run) return;
-    try {
-      window.sessionStorage.setItem(RUN_KEY, JSON.stringify({
-        view: {
-          storyId: view.story.id, nodeId: view.nodeId, affection: view.affection,
-          historyNodeIds: view.historyNodeIds, pathChoices: view.pathChoices
-        },
-        run: run
-      }));
-    } catch (e) { /* storage unavailable: play still works in-memory */ }
+    // Persisted in localStorage so "continue" survives closing/reopening the tab.
+    lsSet(RUN_KEY, {
+      view: {
+        storyId: view.story.id, nodeId: view.nodeId, affection: view.affection,
+        historyNodeIds: view.historyNodeIds, pathChoices: view.pathChoices
+      },
+      run: run
+    });
   }
 
   function clearSavedRun() {
-    try { window.sessionStorage.removeItem(RUN_KEY); } catch (e) { /* ignore */ }
+    try { window.localStorage.removeItem(RUN_KEY); } catch (e) { /* ignore */ }
+    try { window.sessionStorage.removeItem(RUN_KEY); } catch (e) { /* legacy */ }
   }
 
   function unlockKey(nodeId, idx) {
     return (run ? run.runNonce : 'ended') + ':' + nodeId + ':' + idx;
   }
   function getUnlock(nodeId, idx) {
-    var all = lsGet(UNLOCK_KEY, {});
-    return all[unlockKey(nodeId, idx)] || null;
+    var all = lsObject(UNLOCK_KEY);
+    var record = all[unlockKey(nodeId, idx)];
+    if (!record || typeof record !== 'object' || !record.canonicalUrl) return null;
+    // Defensive: never render a stored URL that is not a valid Luogu record link.
+    var parsed = L.parseLuoguLink(record.canonicalUrl, record.pid || '');
+    if (!parsed.ok) return null;
+    record.tier = ['online', 'list', 'manual'].indexOf(record.tier) !== -1 ? record.tier : 'manual';
+    return record;
   }
   function putUnlock(nodeId, idx, record) {
-    var all = lsGet(UNLOCK_KEY, {});
+    var all = lsObject(UNLOCK_KEY);
     all[unlockKey(nodeId, idx)] = record;
     lsSet(UNLOCK_KEY, all);
   }
   function removeUnlock(nodeId, idx) {
-    var all = lsGet(UNLOCK_KEY, {});
+    var all = lsObject(UNLOCK_KEY);
     delete all[unlockKey(nodeId, idx)];
     lsSet(UNLOCK_KEY, all);
   }
 
   /* ---------------- Story flow ---------------- */
 
+  function normalizeRun(raw) {
+    var r = (raw && typeof raw === 'object') ? raw : {};
+    return {
+      runNonce: (typeof r.runNonce === 'string' && r.runNonce) ? r.runNonce : L.makeNonce(),
+      nodeNonces: (r.nodeNonces && typeof r.nodeNonces === 'object') ? r.nodeNonces : {},
+      assignments: (r.assignments && typeof r.assignments === 'object') ? r.assignments : {},
+      snapshots: Array.isArray(r.snapshots) ? r.snapshots : []
+    };
+  }
+
   function startStory(storyId, resume) {
-    var story = window.STORIES.find(function (s) { return s.id === storyId; });
-    if (!story) return;
+    var story = findStory(storyId);
+    if (!story || !story.nodes) return;
 
     var restored = resume ? savedRunFor(storyId) : null;
-    if (restored && restored.run) {
-      run = restored.run;
+    if (restored && restored.run && restored.view && story.nodes[restored.view.nodeId]) {
+      run = normalizeRun(restored.run);
       view = {
         story: story,
         nodeId: restored.view.nodeId,
-        affection: restored.view.affection || 0,
-        historyNodeIds: restored.view.historyNodeIds || [],
-        pathChoices: restored.view.pathChoices || []
+        affection: (typeof restored.view.affection === 'number' && isFinite(restored.view.affection))
+          ? restored.view.affection : 0,
+        historyNodeIds: Array.isArray(restored.view.historyNodeIds)
+          ? restored.view.historyNodeIds.filter(function (x) { return typeof x === 'string'; })
+          : [restored.view.nodeId],
+        pathChoices: Array.isArray(restored.view.pathChoices)
+          ? restored.view.pathChoices.filter(function (x) { return typeof x === 'string'; })
+          : []
       };
     } else {
       clearSavedRun();
@@ -226,7 +331,16 @@
   }
 
   function getAssignment(nodeId, count) {
-    if (!run.assignments[nodeId]) {
+    var existing = run.assignments[nodeId];
+    var valid = existing && Array.isArray(existing.pids) &&
+      existing.pids.length === count &&
+      existing.pids.every(function (pid) { return !!poolByPid[pid]; }) &&
+      (new Set(existing.pids)).size === count &&
+      !isNaN(Date.parse(existing.assignedAt || ''));
+    if (!valid) {
+      // Missing, stale (pool changed), or corrupt: draw a fresh assignment
+      // for this run/node. This only happens before the player has been
+      // shown a usable assignment for the node.
       var picked = L.assignProblems(POOL, count);
       if (!run.nodeNonces[nodeId]) run.nodeNonces[nodeId] = L.makeNonce();
       run.assignments[nodeId] = {
@@ -244,10 +358,24 @@
     if (!view) return;
     var story = view.story;
     var node = currentNode();
-    if (!node) return;
+    if (!node) {
+      if (typeTimer) { clearInterval(typeTimer); typeTimer = null; }
+      typing = false;
+      $('player-story-title').textContent = story.title || '导入作品';
+      $('player-node-title').textContent = '剧情节点丢失';
+      $('speaker-label').textContent = '旁白';
+      var lostBox = $('dialogue-text');
+      lostBox.textContent = '（导入提示：这个剧情节点不存在或已被删除。请返回书架重新开始，或重新导入源文件。）';
+      lostBox.classList.remove('caret');
+      $('dialogue-hint').textContent = '';
+      $('btn-next').classList.add('hidden');
+      $('choices-wrap').classList.add('hidden');
+      $('choices-list').innerHTML = '';
+      return;
+    }
 
     var stage = $('stage');
-    var theme = story.theme;
+    var theme = sanitizeTheme(story.theme);
     stage.querySelector('.stage-bg').className = 'stage-bg stage-' + theme;
     $('stage-decor').textContent = theme === 'rain' ? '🌧️' : (theme === 'stars' ? '✨' : '💌');
 
@@ -258,8 +386,10 @@
     $('affection-count').textContent = view.affection;
 
     // Actors
-    var heroine = story.characters.heroine;
-    var hero = story.characters.hero;
+    var heroine = (story.characters && story.characters.heroine) ||
+      { name: '主角', initial: '主', color: '#e58bb1' };
+    var hero = (story.characters && story.characters.hero) ||
+      { name: '另一主角', initial: '角', color: '#6f9fd8' };
     setActor('actor-heroine', heroine, node.speaker === heroine.name);
     setActor('actor-hero', hero, node.speaker === hero.name);
     $('actor-heroine').classList.toggle('dim', node.speaker === hero.name);
@@ -292,9 +422,11 @@
 
   function setActor(id, character, speaking) {
     var el = $(id);
-    el.querySelector('.face').textContent = character.initial;
-    el.querySelector('.face').style.background = character.color;
-    el.querySelector('.name').textContent = character.name + (speaking ? ' 💬' : '');
+    if (!el || !character) return;
+    el.querySelector('.face').textContent = character.initial || '角';
+    el.querySelector('.face').style.background =
+      /^#[0-9a-f]{6}$/i.test(character.color || '') ? character.color : '#9b8aa5';
+    el.querySelector('.name').textContent = (character.name || '角色') + (speaking ? ' 💬' : '');
   }
 
   function startTypewriter() {
@@ -334,7 +466,12 @@
     var panel = $('backlog-panel');
     if (!view) return;
     var html = '<h4>回顾本篇剧情</h4>';
-    view.historyNodeIds.forEach(function (nodeId) {
+    var history = view.historyNodeIds;
+    if (history.length > 200) {
+      html += '<div class="backlog-item">（仅显示最近 200 条，共 ' + history.length + ' 条。）</div>';
+      history = history.slice(-200);
+    }
+    history.forEach(function (nodeId) {
       var node = view.story.nodes[nodeId];
       if (!node) return;
       html += '<div class="backlog-item"><span class="who">' + esc(node.speaker || '旁白') +
@@ -356,6 +493,7 @@
   }
 
   function renderChoices(node) {
+    var capturedNodeId = view.nodeId;
     var wrap = $('choices-wrap');
     var list = $('choices-list');
     wrap.classList.remove('hidden');
@@ -363,14 +501,19 @@
 
     var assignment = getAssignment(view.nodeId, node.choices.length);
     var when = new Date(assignment.assignedAt).toLocaleString('zh-CN');
+    var cryptoNote = (L.hasCryptoRng && !L.hasCryptoRng())
+      ? ' ⚠️ 当前浏览器没有密码学随机源，本组使用兼容回退随机，建议在 https 站点或现代浏览器中游玩。'
+      : '';
     $('choices-head').innerHTML =
       '<p class="choices-title">选择下一步（每个选项都已随机绑定一道洛谷题）</p>' +
       '<p class="random-note">🎲 本组题目已于 <code>' + esc(when) + '</code> 从 ' +
-      POOL.length + ' 道入门题中随机抽取（密码学随机源，不重复），在本篇重进此节点前不会更换，也不能自选或换题；重新开始本篇会重新抽取。未解锁的选项不可选。</p>';
+      POOL.length + ' 道入门题中随机抽取（密码学随机源，不重复），在本篇重进此节点前不会更换，也不能自选或换题；重新开始本篇会重新抽取。未解锁的选项不可选。' + cryptoNote + '</p>';
 
     node.choices.forEach(function (choice, idx) {
       var pid = assignment.pids[idx];
-      var problem = poolByPid[pid];
+      var problem = poolByPid[pid] || {
+        pid: pid, title: '题目数据缺失', level: '', url: 'https://www.luogu.com.cn/'
+      };
       var unlock = getUnlock(view.nodeId, idx);
       var card = document.createElement('div');
       card.className = 'choice-card ' + (unlock ? 'unlocked' : 'locked');
@@ -412,6 +555,10 @@
     list.querySelectorAll('[data-choice-idx]').forEach(function (btn) {
       btn.addEventListener('click', function () {
         var idx = Number(btn.getAttribute('data-choice-idx'));
+        // Defense in depth: re-check the lock at click time. No code path
+        // advances through a choice without this check.
+        if (!view || view.nodeId !== capturedNodeId) return;
+        if (!getUnlock(capturedNodeId, idx)) return;
         advance(node.choices[idx].next, node.choices[idx]);
       });
     });
@@ -422,8 +569,8 @@
     });
     list.querySelectorAll('[data-remove-unlock]').forEach(function (btn) {
       btn.addEventListener('click', function () {
-        removeUnlock(view.nodeId, Number(btn.getAttribute('data-remove-unlock')));
-        renderChoices(node);
+        removeUnlock(capturedNodeId, Number(btn.getAttribute('data-remove-unlock')));
+        if (view && view.nodeId === capturedNodeId) renderChoices(node);
       });
     });
     list.querySelectorAll('[data-url-input]').forEach(function (input) {
@@ -443,18 +590,23 @@
     msg.className = 'msg ' + (kind || 'info');
   }
 
-  function doUnlock(node, idx, parsed, tier) {
-    var assignment = getAssignment(view.nodeId, node.choices.length);
-    putUnlock(view.nodeId, idx, {
+  function doUnlock(nodeId, node, idx, parsed, tier) {
+    var assignment = getAssignment(nodeId, node.choices.length);
+    putUnlock(nodeId, idx, {
       pid: assignment.pids[idx],
       canonicalUrl: parsed.canonicalUrl,
       tier: tier,
       at: new Date().toISOString()
     });
-    renderChoices(node);
+    if (view && view.nodeId === nodeId && currentNode() === node) {
+      renderChoices(node);
+    }
   }
 
   function tryOnlineVerify(recordId, expectedPid) {
+    if (typeof fetch !== 'function') {
+      return Promise.resolve({ outcome: 'unknown' });
+    }
     var controller = null;
     var timer = null;
     var options = { credentials: 'omit' };
@@ -465,9 +617,13 @@
     }
     return fetch('https://www.luogu.com.cn/record/' + recordId + '?_contentOnly=1', options)
       .then(function (res) {
-        if (timer) clearTimeout(timer);
-        if (!res.ok) return { outcome: 'unknown' };
+        if (!res.ok) {
+          if (timer) clearTimeout(timer);
+          return { outcome: 'unknown' };
+        }
+        // Keep the abort timer armed while the body streams in.
         return res.text().then(function (text) {
+          if (timer) clearTimeout(timer);
           var data = L.extractRecordData(text);
           var evaluated = L.evaluateRecordData(data, expectedPid);
           if (evaluated.verdict === 'verified' || evaluated.verdict === 'verified-no-pid') {
@@ -476,6 +632,9 @@
           if (evaluated.verdict === 'mismatch' || evaluated.verdict === 'not-accepted') {
             return { outcome: evaluated.verdict, message: evaluated.message };
           }
+          return { outcome: 'unknown' };
+        }).catch(function () {
+          if (timer) clearTimeout(timer);
           return { outcome: 'unknown' };
         });
       })
@@ -488,7 +647,9 @@
 
   function handleVerify(node, idx) {
     if (!view || !run) return;
-    var assignment = getAssignment(view.nodeId, node.choices.length);
+    var startNodeId = view.nodeId;
+    var startRunNonce = run.runNonce;
+    var assignment = getAssignment(startNodeId, node.choices.length);
     var pid = assignment.pids[idx];
     var input = document.querySelector('[data-url-input="' + idx + '"]');
     var confirmBox = document.querySelector('[data-confirm="' + idx + '"]');
@@ -506,21 +667,23 @@
         setMsg(idx, '题目与 status=12 已确认。请勾选上方确认（列表中包含你的 Accepted 记录）后再验证。', 'info');
         return;
       }
-      doUnlock(node, idx, parsed, 'list');
+      doUnlock(startNodeId, node, idx, parsed, 'list');
       return;
     }
 
     setMsg(idx, '正在核验这条记录……（尝试读取洛谷评测页；若浏览器阻止跨域读取，会转入人工确认）', 'info');
     tryOnlineVerify(parsed.recordId, pid).then(function (result) {
-      if (!view || !run) return;
+      // The player may have navigated away while verification was in
+      // flight; never unlock a node/run other than the one started with.
+      if (!view || !run || view.nodeId !== startNodeId || run.runNonce !== startRunNonce) return;
       if (result.outcome === 'verified') {
-        doUnlock(node, idx, parsed, 'online');
+        doUnlock(startNodeId, node, idx, parsed, 'online');
       } else if (result.outcome === 'mismatch' || result.outcome === 'not-accepted') {
         setMsg(idx, '未解锁：' + result.message, 'err');
       } else if (!confirmBox.checked) {
         setMsg(idx, '未能在线读取该记录（洛谷可能因跨域或登录限制拒绝了本站读取）。请确认链接真实后，勾选上方确认，再点击「验证并解锁」；若记录显示非 Accepted 或题目不符，本站不会解锁。', 'info');
       } else {
-        doUnlock(node, idx, parsed, 'manual');
+        doUnlock(startNodeId, node, idx, parsed, 'manual');
       }
     });
   }
@@ -529,7 +692,7 @@
 
   function finishEnding(node) {
     var story = view.story;
-    var all = lsGet(ENDINGS_KEY, {});
+    var all = lsObject(ENDINGS_KEY);
     var list = Array.isArray(all[story.id]) ? all[story.id] : [];
     if (list.indexOf(node.endingTitle) === -1) {
       list.push(node.endingTitle);
@@ -548,7 +711,7 @@
     area.innerHTML =
       '<div class="ending-panel">' +
         '<h4>🎉 ' + esc(node.endingTitle) + '</h4>' +
-        '<p>好感度合计：💗 ' + view.affection + ' · 已收集结局 ' + list.length + ' / ' + story.endingsTotal + '</p>' +
+        '<p>好感度合计：💗 ' + view.affection + ' · 已收集结局 ' + list.length + ' / ' + endingsTotalFor(story) + '</p>' +
         (pathChoices.length
           ? '<ul class="path-list">' + pathChoices.map(function (c) { return '<li>' + esc(c) + '</li>'; }).join('') + '</ul>'
           : '') +
@@ -564,11 +727,188 @@
     void historyNodeIds;
   }
 
+  /* ---------------- Import port ---------------- */
+
+  var pendingImport = null;
+
+  function readFileText(file) {
+    if (file && typeof file.text === 'function') return file.text();
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || '')); };
+      reader.onerror = function () { reject(new Error('读取文件失败。')); };
+      reader.readAsText(file);
+    });
+  }
+
+  function setImportMessage(text, kind) {
+    var el = $('import-msg');
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'msg ' + (kind || 'info');
+  }
+
+  function renderImportReport(result) {
+    var report = $('import-report');
+    if (!report) return;
+    report.classList.remove('hidden');
+    $('import-report-title').textContent =
+      '已解析：' + result.story.title + '（' + result.formatLabel + '）';
+    $('import-report-stats').textContent =
+      '节点 ' + result.stats.nodes + ' 个 · 选项节点 ' + result.stats.choiceNodes +
+      ' 个（共 ' + result.stats.choiceOptions + ' 个选项，全部已自动加入洛谷锁） · 结局 ' +
+      result.stats.endings + ' 个';
+    var list = $('import-report-warnings');
+    list.innerHTML = '';
+    (result.warnings || []).forEach(function (w) {
+      var li = document.createElement('li');
+      li.textContent = w;
+      list.appendChild(li);
+    });
+    $('import-report-warnings-wrap').classList.toggle('hidden', !(result.warnings || []).length);
+    setImportMessage('预览无误后加入书架：作品只保存在本机浏览器，可随时在书架卡片上删除或导出备份。', 'info');
+  }
+
+  function handleImportText(text, filename) {
+    var format = ($('import-format') && $('import-format').value) || 'auto';
+    pendingImport = null;
+    if (!window.VnImporters) {
+      setImportMessage('导入器未能加载，请刷新页面后重试。', 'err');
+      return;
+    }
+    try {
+      var result = window.VnImporters.parseImport(format, text, filename);
+      pendingImport = result;
+      renderImportReport(result);
+    } catch (e) {
+      var report = $('import-report');
+      if (report) report.classList.add('hidden');
+      setImportMessage('导入失败：' + (e && e.message ? e.message : '未知错误'), 'err');
+    }
+  }
+
+  function addPendingImport(playNow) {
+    if (!pendingImport) {
+      setImportMessage('请先选择文件或粘贴文本并点击「解析预览」。', 'err');
+      return;
+    }
+    var story = JSON.parse(JSON.stringify(pendingImport.story));
+    var existing = {};
+    allStories().forEach(function (s) { existing[s.id] = 1; });
+    var baseId = story.id || 'imported-story';
+    var id = baseId;
+    var n = 2;
+    while (existing[id]) { id = baseId + '-' + n; n += 1; }
+    story.id = id;
+    var list = getImportedStories();
+    list.push(story);
+    if (!persistImported(list)) {
+      setImportMessage('保存失败：浏览器本地存储空间不足。请先在书架上导出并删除一些已导入作品，或清理浏览器存储后重试。', 'err');
+      return;
+    }
+    pendingImport = null;
+    $('import-report').classList.add('hidden');
+    renderShelf();
+    setImportMessage('已导入「' + story.title + '」，出现在上方书架中，所有选项已自动加入洛谷锁。', 'ok');
+    if (playNow) {
+      startStory(story.id, false);
+    } else {
+      $('play').scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+  }
+
+  function wireImportPort() {
+    var fileInput = $('import-file');
+    var textArea = $('import-text');
+    var parseBtn = $('btn-import-parse');
+    if (!fileInput || !parseBtn) return;
+
+    fileInput.addEventListener('change', function () {
+      var file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      $('import-filename').textContent = file.name;
+      readFileText(file).then(function (text) {
+        if (textArea) textArea.value = text;
+        handleImportText(text, file.name);
+      }).catch(function () {
+        setImportMessage('读取文件失败，请换一种打开方式或改为粘贴文本。', 'err');
+      });
+    });
+
+    parseBtn.addEventListener('click', function () {
+      var file = fileInput.files && fileInput.files[0];
+      var text = textArea ? textArea.value : '';
+      if (text && text.trim()) {
+        handleImportText(text, file ? file.name : 'pasted-import.txt');
+        return;
+      }
+      if (file) {
+        readFileText(file).then(function (t) { handleImportText(t, file.name); })
+          .catch(function () { setImportMessage('读取文件失败，请改为粘贴文本。', 'err'); });
+        return;
+      }
+      setImportMessage('请先选择一个脚本文件，或把脚本文本粘贴到下方文本框。', 'err');
+    });
+
+    var zone = $('import-dropzone');
+    if (zone) {
+      ['dragenter', 'dragover'].forEach(function (name) {
+        zone.addEventListener(name, function (ev) {
+          ev.preventDefault();
+          zone.classList.add('drag-over');
+        });
+      });
+      ['dragleave', 'drop'].forEach(function (name) {
+        zone.addEventListener(name, function (ev) {
+          ev.preventDefault();
+          zone.classList.remove('drag-over');
+        });
+      });
+      zone.addEventListener('drop', function (ev) {
+        var file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+        if (!file) return;
+        $('import-filename').textContent = file.name;
+        readFileText(file).then(function (text) {
+          if (textArea) textArea.value = text;
+          handleImportText(text, file.name);
+        }).catch(function () {
+          setImportMessage('读取文件失败，请改为粘贴文本。', 'err');
+        });
+      });
+    }
+
+    document.querySelectorAll('[data-sample]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var url = btn.getAttribute('data-sample');
+        var name = btn.getAttribute('data-sample-name') || 'sample.txt';
+        if (typeof fetch !== 'function') {
+          setImportMessage('当前浏览器不支持 fetch 加载示例，请点示例的下载链接保存后，再用文件选择导入。', 'err');
+          return;
+        }
+        fetch(url).then(function (res) {
+          if (!res.ok) throw new Error('sample not found');
+          return res.text();
+        }).then(function (text) {
+          if (textArea) textArea.value = text;
+          handleImportText(text, name);
+        }).catch(function () {
+          setImportMessage('示例文件加载失败（本地 file:// 打开时 fetch 会被浏览器拦截）。请改用页面预览地址打开本站，或点示例的下载链接保存后，再用上方文件选择导入。', 'err');
+        });
+      });
+    });
+
+    var addPlay = $('btn-import-add-play');
+    var addShelf = $('btn-import-add-shelf');
+    if (addPlay) addPlay.addEventListener('click', function () { addPendingImport(true); });
+    if (addShelf) addShelf.addEventListener('click', function () { addPendingImport(false); });
+  }
+
   /* ---------------- Global wiring ---------------- */
 
   function init() {
     renderShelf();
     renderCatalog();
+    wireImportPort();
 
     $('dialogue-box').addEventListener('click', function () {
       if (!view) return;
@@ -577,7 +917,13 @@
       if (node && !node.type && node.next) advance(node.next, null);
     });
     document.addEventListener('keydown', function (ev) {
-      if (!view || ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName || '')) return;
+      if (!view) return;
+      // Never hijack keys from interactive controls: pressing Space/Enter
+      // on a button/link/input must trigger only that control, not also
+      // advance the dialogue (double-advance bug).
+      var t = ev.target;
+      if (t && /INPUT|TEXTAREA|SELECT|BUTTON/.test(t.tagName || '')) return;
+      if (t && t.closest && t.closest('a,button,input,textarea,select,[contenteditable="true"]')) return;
       if (ev.key === ' ' || ev.key === 'Enter') {
         if (completeTypewriter()) { ev.preventDefault(); return; }
         var node = currentNode();
@@ -606,7 +952,7 @@
       renderShelf();
     });
     $('btn-clear-unlocks').addEventListener('click', function () {
-      var all = lsGet(UNLOCK_KEY, {});
+      var all = lsObject(UNLOCK_KEY);
       var n = Object.keys(all).length;
       lsSet(UNLOCK_KEY, {});
       var msg = $('clear-unlocks-msg');

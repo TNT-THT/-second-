@@ -68,9 +68,12 @@
         return { ok: false, error: '这条列表链接对应的是 ' + pid + '，不是本选项随机到的 ' + expected + '。' };
       }
       var status = url.searchParams.get('status') || '';
-      var statuses = status.split(',').map(function (s) { return s.trim(); });
-      if (statuses.indexOf('12') === -1) {
-        return { ok: false, error: '记录列表链接需要带 status=12（只看已通过 Accepted），当前链接没有该筛选。' };
+      var statuses = status.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+      // The whole filter must be exactly status=12: a mixed filter such as
+      // status=12,6 would also list non-Accepted records, so it cannot
+      // prove the "passed" requirement on its own.
+      if (!statuses.length || !statuses.every(function (s) { return s === '12'; })) {
+        return { ok: false, error: '记录列表链接需要且只能带 status=12（只看已通过 Accepted），当前筛选不符合。' };
       }
       return {
         ok: true,
@@ -183,6 +186,11 @@
 
   /* ---- Randomness: crypto-strong unbiased integers (rejection sampling) ---- */
 
+  function hasCryptoRng() {
+    var cryptoObj = global.crypto;
+    return !!(cryptoObj && typeof cryptoObj.getRandomValues === 'function');
+  }
+
   function defaultRandInt(maxExclusive) {
     var cryptoObj = global.crypto;
     if (!cryptoObj || typeof cryptoObj.getRandomValues !== 'function') {
@@ -233,6 +241,7 @@
     parseLuoguLink: parseLuoguLink,
     extractRecordData: extractRecordData,
     evaluateRecordData: evaluateRecordData,
+    hasCryptoRng: hasCryptoRng,
     defaultRandInt: defaultRandInt,
     shuffle: shuffle,
     assignProblems: assignProblems,
